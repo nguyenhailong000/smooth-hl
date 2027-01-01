@@ -542,7 +542,7 @@ fn ssi_key() -> Option<(String, String)> {
     let path = data_dir().join(SSI_KEY);
     let bytes = std::fs::read(&path).ok()?;
     let plain = os::vault::unseal(bytes.clone()).ok()?;
-    let found = stocks::credentials(&String::from_utf8_lossy(&plain))?;
+    let found = stocks::credentials(&stocks::decode(&plain))?;
     if plain == bytes {
         let _ = smooth_core::store::write_atomic(&path, &os::vault::seal(plain));
     }
@@ -563,36 +563,58 @@ fn ssi_token() -> Result<String, &'static str> {
     *SSI_TOKEN.lock().unwrap() = Some((token.clone(), until, from));
     Ok(token)
 }
-/// The last session of each symbol. Two weeks back, so that holidays still find one.
+/// The last session of each symbol. Two weeks back, so that holidays still find one. While a round runs, no
+/// second one starts: a slow one would be thrown away by the next for ever.
 pub fn stocks(link: &Link, symbols: &[String]) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, SeqCst) {
+        return;
+    }
     let symbols: Vec<String> = symbols.iter().filter_map(|s| stocks::symbol(s)).take(stocks::MOST).collect();
     let (link, turn) = (link.clone(), STOCKS.next());
     thread("stocks", move || {
-        let iso = |d: Date| format!("{:04}-{:02}-{:02}", d.y, d.m, d.d);
-        let today = Date::of(os::util::local_now());
-        let quotes = ssi_token().and_then(|token| {
-            let header = format!("Authorization: Bearer {token}");
-            let ask = |s: &String| {
-                let url = format!("{SSI}/data/securitiesSummary?symbol={s}&from={}&to={}&pageNumber=1&pageSize=20", iso(today.add(-14)), iso(today));
-                // The service limits how fast it is asked: a pause between symbols, and one more try when it says so.
-                std::thread::sleep(std::time::Duration::from_millis(250));
-                let answer = os::web::secret(&url, &header, None).or_else(|e| {
-                    if !os::web::busy(&e) {
-                        return Err(e);
-                    }
-                    std::thread::sleep(std::time::Duration::from_secs(2));
-                    os::web::secret(&url, &header, None)
-                });
-                stocks::summary(&answer.ok()?, s)
-            };
-            let all: Vec<Quote> = symbols.iter().filter_map(ask).collect();
-            if all.is_empty() {
-                return Err("SSI gave no prices");
-            }
-            Ok(all)
-        });
+        let quotes = ssi_round(turn, &symbols);
+        RUNNING.store(false, SeqCst);
         link.send(Msg::Stocks(turn, quotes));
     });
+}
+fn ssi_round(turn: u64, symbols: &[String]) -> Result<Vec<Quote>, &'static str> {
+    let iso = |d: Date| format!("{:04}-{:02}-{:02}", d.y, d.m, d.d);
+    // The date in Vietnam, wherever this PC is.
+    let today = Date::of(os::util::now() + 7 * 3600);
+    let header = format!("Authorization: Bearer {}", ssi_token()?);
+    let mut all = vec![];
+    for s in symbols {
+        // The list has changed: this round is of no use any more.
+        if !STOCKS.counts(turn) {
+            break;
+        }
+        let url = format!("{SSI}/data/securitiesSummary?symbol={s}&from={}&to={}&pageNumber=1&pageSize=20", iso(today.add(-14)), iso(today));
+        // The service limits how fast it is asked: a pause between symbols, and one more try when it says so.
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let answer = os::web::secret(&url, &header, None).or_else(|e| {
+            if !os::web::busy(&e) {
+                return Err(e);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            os::web::secret(&url, &header, None)
+        });
+        match answer {
+            Ok(a) => all.extend(stocks::summary(&a, s)),
+            Err(e) if os::web::missing(&e) => {}
+            Err(e) if os::web::denied(&e) => {
+                *SSI_TOKEN.lock().unwrap() = None;
+                return Err("SSI refused the token");
+            }
+            // No network, or still too often: the others would fare no better.
+            Err(_) if all.is_empty() => return Err("SSI could not be asked"),
+            Err(_) => break,
+        }
+    }
+    if all.is_empty() {
+        return Err("SSI gave no prices");
+    }
+    Ok(all)
 }
 pub fn github(link: &Link, user: &str) {
     if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {

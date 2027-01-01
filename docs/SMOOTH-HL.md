@@ -37,6 +37,8 @@ iCalendar feeds are read without colours, so one is chosen per address in `confi
 "https://example.com/work.ics" = "#0b8043"
 ```
 
+A grey price is from an earlier round: the last one brought nothing newer. To reset all settings, delete both `config.toml` and `config.bak.toml`.
+
 ## Never commit
 
 Calendar addresses, tokens, API keys and the portfolio stay on the PC.

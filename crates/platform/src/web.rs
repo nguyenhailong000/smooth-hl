@@ -31,6 +31,10 @@ pub fn get(url: &str) -> Result<String> {
 pub fn get_up_to(url: &str, limit: usize) -> Result<String> {
     fetch(url, limit, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
+/// The server has answered that the key or token will not do.
+pub fn denied(e: &Error) -> bool {
+    e.code() == status(401) || e.code() == status(403)
+}
 /// The server has answered that it was asked too often.
 pub fn busy(e: &Error) -> bool {
     e.code() == status(429)

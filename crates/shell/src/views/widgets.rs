@@ -615,7 +615,9 @@ fn stocks(ui: &mut Ui, mut a: Rect) {
             ui.right("—", r, 13.0, 400, c.faint);
             continue;
         };
-        let tone = if q.change > 0.0 {
+        let tone = if q.held {
+            c.faint
+        } else if q.change > 0.0 {
             rgb(0x22a559)
         } else if q.change < 0.0 {
             rgb(0xe5484d)

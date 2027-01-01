@@ -436,6 +436,7 @@ impl App {
         let _ = std::fs::create_dir_all(util::data_dir());
         let config_at = written(&file(CONFIG));
         let cfg = Config::load(&file(CONFIG));
+        Config::keep_backup(&file(CONFIG));
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -785,9 +786,16 @@ impl App {
     fn shows(&self, which: impl Fn(Island) -> bool) -> bool {
         self.visible && self.screens.iter().any(|s| s.side == Side::Here && s.bar.iter().any(|b| which(b.0)))
     }
+    fn stocks_wanted(&self) -> bool {
+        let seen = self.shows(|i| i == Island::Stocks) && !self.game || matches!(self.panel(), Some(What::Widget(Island::Stocks)));
+        seen && !self.st.cfg.feeds.stocks.is_empty()
+    }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         self.media_keys();
+        if self.stocks_wanted() && !self.waiting(Tick::Stocks) {
+            self.after(Tick::Stocks, 0);
+        }
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
@@ -1099,14 +1107,15 @@ impl App {
                 }
             }
             Tick::Stocks => {
-                let wanted = self.st.cfg.bar.zone(Island::Stocks).is_some() || matches!(self.panel(), Some(What::Widget(Island::Stocks)));
-                if wanted && !self.st.cfg.feeds.stocks.is_empty() {
+                // Not scheduled again while nobody can see it; `demand` starts it again.
+                if self.stocks_wanted() {
                     jobs::stocks(&self.link, &self.st.cfg.feeds.stocks);
-                    // Every minute while the exchanges of Vietnam trade, seldom otherwise. The clock here is taken to be theirs.
-                    let now = util::local_now();
-                    let (day, minute) = (smooth_core::date::Date::of(now), now.rem_euclid(86_400) / 60);
-                    let open = day.weekday() < 5 && (9 * 60..15 * 60 + 5).contains(&minute);
-                    self.after(Tick::Stocks, if open { 60_000 } else { 30 * 60_000 });
+                    let mut wait = smooth_core::stocks::wait(util::now());
+                    if self.st.stocks_stale {
+                        // Offline, a wrong key or asked too often: not every minute.
+                        wait = wait.max(5 * 60_000);
+                    }
+                    self.after(Tick::Stocks, wait.into());
                 }
             }
             Tick::Github => {
@@ -1861,7 +1870,8 @@ impl App {
             Msg::Weather(turn, _) if !jobs::WEATHER.counts(turn) => {}
             Msg::Towns(turn, _) | Msg::Here(turn, _) if !jobs::TOWNS.counts(turn) => {}
             Msg::Events(turn, _) if !jobs::CALENDARS.counts(turn) => {}
-            Msg::Stocks(turn, _) if !jobs::STOCKS.counts(turn) => {}
+            // The list has changed meanwhile: ask for the new one.
+            Msg::Stocks(turn, _) if !jobs::STOCKS.counts(turn) => self.later(Tick::Stocks, 0),
             Msg::Stocks(_, found) => {
                 match found {
                     Ok(v) => {
@@ -1870,9 +1880,14 @@ impl App {
                         self.st.stocks = smooth_core::stocks::merge(symbols, &self.st.stocks, v);
                         let short = fresh < symbols.len().min(smooth_core::stocks::MOST);
                         self.st.stocks_error = if short { "Some symbols brought no price" } else { "" };
+                        self.st.stocks_stale = false;
                     }
                     // The last prices stay, each with its day.
-                    Err(e) => self.st.stocks_error = e,
+                    Err(e) => {
+                        self.st.stocks_error = e;
+                        self.st.stocks_stale = true;
+                        self.st.stocks.iter_mut().for_each(|q| q.held = true);
+                    }
                 }
                 self.dirty |= topic::STOCKS;
             }
@@ -3547,7 +3562,7 @@ impl App {
         let g = |c: &Config| {
             let g = &c.general;
             let hides: Vec<Hide> = self.st.displays.iter().map(|d| c.bar.hide_on(&d.key)).collect();
-            let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.search_key);
+            let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.search_key, g.alt_space);
             (hides, g.replace_taskbar, keys, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.backing)
         };
         if g(&was) != g(&now) {
@@ -3683,6 +3698,7 @@ impl App {
         if let Some(c) = Config::changed(&text) {
             self.set(|now| *now = c);
             self.unsaved.config = false;
+            Config::keep_backup(&path);
         }
     }
 
@@ -3691,7 +3707,7 @@ impl App {
         let (st, to) = (&self.st, &self.writer);
         let mut ok = true;
         if u.config {
-            ok &= st.cfg.text().and_then(|t| to.write(file(CONFIG), t.into_bytes(), |b| b)).is_ok();
+            ok &= st.cfg.text().and_then(|t| to.write(file(CONFIG), t.clone().into_bytes(), |b| b).and_then(|_| to.write(file(CONFIG).with_extension("bak.toml"), t.into_bytes(), |b| b))).is_ok();
         }
         if u.todos {
             ok &= to.save(file(TODOS), &st.todos).is_ok();

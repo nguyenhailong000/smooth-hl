@@ -917,7 +917,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             // An upright bar has room for one, and it is narrow.
             let most = if f.down { 1 } else { 3 };
             for (n, q) in movers(&st.stocks, most).into_iter().enumerate() {
-                let tone = if q.change > 0.0 {
+                let tone = if q.held {
+                    c.faint
+                } else if q.change > 0.0 {
                     rgb(0x22a559)
                 } else if q.change < 0.0 {
                     rgb(0xe5484d)

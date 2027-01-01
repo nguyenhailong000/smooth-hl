@@ -738,6 +738,8 @@ pub struct State {
     pub stocks: Vec<smooth_core::stocks::Quote>,
     /// Why the last try brought no prices; empty when it did.
     pub stocks_error: &'static str,
+    /// The last round brought nothing at all.
+    pub stocks_stale: bool,
     pub update: Update,
     /// A small picture of the desktop of each screen.
     pub desktops: std::collections::HashMap<isize, Rc<Bitmap>>,
@@ -941,6 +943,7 @@ impl State {
             github: vec![],
             stocks: vec![],
             stocks_error: "",
+            stocks_stale: false,
             update: Update::default(),
             desktops: Default::default(),
             desks: Default::default(),

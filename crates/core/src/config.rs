@@ -1488,20 +1488,24 @@ impl Config {
         }
         c
     }
-    /// A file that is whole is copied to `.bak.toml`. One that is gone, empty or not TOML gives what that copy has,
-    /// so that a cut off or mistyped file does not bring back the settings of the first day.
+    /// A file that is gone, empty or not TOML gives what the copy `.bak.toml` has, so that a cut off or mistyped
+    /// file does not bring back the settings of the first day. To start over, both have to go.
     pub fn load(path: &Path) -> Config {
-        let backup = path.with_extension("bak.toml");
         let text = crate::store::read(path);
         if let Some(c) = text.as_deref().and_then(Config::changed) {
-            let _ = std::fs::copy(path, &backup);
             return c;
         }
         if text.is_some_and(|t| !t.trim().is_empty()) {
             // A slip made by hand would otherwise be lost for good with the next change.
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
         }
-        crate::store::read(&backup).and_then(|t| Config::changed(&t)).unwrap_or_default()
+        crate::store::read(&path.with_extension("bak.toml")).and_then(|t| Config::changed(&t)).unwrap_or_default()
+    }
+    /// Copies a file that is whole to `.bak.toml`.
+    pub fn keep_backup(path: &Path) {
+        if crate::store::read(path).and_then(|t| Config::changed(&t)).is_some() {
+            let _ = std::fs::copy(path, path.with_extension("bak.toml"));
+        }
     }
     /// What the settings file says.
     pub fn text(&self) -> std::io::Result<String> {
@@ -1523,6 +1527,7 @@ mod tests {
         let p = dir.join("config.toml");
         std::fs::write(&p, "[general]\nalt_space = false\n").unwrap();
         assert!(!Config::load(&p).general.alt_space);
+        Config::keep_backup(&p);
         for broken in [Some("[general\n"), Some(""), Some("\0\0\0"), None] {
             match broken {
                 Some(t) => std::fs::write(&p, t).unwrap(),

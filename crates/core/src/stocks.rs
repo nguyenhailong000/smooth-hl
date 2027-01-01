@@ -19,6 +19,8 @@ pub struct Quote {
     pub volume: u64,
     /// `2026-12-31`.
     pub day: String,
+    /// Left over from an earlier round: the last one brought nothing newer.
+    pub held: bool,
 }
 
 /// Whether this can be a symbol. It goes into an address as it is.
@@ -44,7 +46,34 @@ pub fn add(list: &mut Vec<String>, typed: &str) -> Vec<String> {
 /// The key and the secret, one on each of the first two lines that say anything. `#` starts a remark.
 pub fn credentials(text: &str) -> Option<(String, String)> {
     let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    Some((lines.next()?.into(), lines.next()?.into()))
+    // A file in another encoding would otherwise pass for a strange key, and be sealed like that.
+    let plain = |l: &str| l.bytes().all(|b| b.is_ascii_graphic()).then(|| l.to_string());
+    Some((plain(lines.next()?)?, plain(lines.next()?)?))
+}
+
+/// The text of the key file. Windows PowerShell writes UTF-16 unless told otherwise.
+pub fn decode(bytes: &[u8]) -> String {
+    match bytes.strip_prefix(&[0xff, 0xfe]) {
+        Some(b) => String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()),
+        None => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+/// How many milliseconds until prices are worth asking for again, at this second in UTC. The exchanges of Vietnam,
+/// seven hours ahead, trade on weekdays from 9:00 to 15:00.
+pub fn wait(utc: i64) -> u32 {
+    const OPEN: i64 = 9 * 3600;
+    const SHUT: i64 = 15 * 3600 + 5 * 60;
+    const SELDOM: i64 = 30 * 60;
+    let there = utc + 7 * 3600;
+    let (day, second) = (there.div_euclid(86_400), there.rem_euclid(86_400));
+    let weekday = (day + 3).rem_euclid(7) < 5;
+    let seconds = match second {
+        s if weekday && (OPEN..SHUT).contains(&s) => 60,
+        s if weekday && s < OPEN => (OPEN - s).min(SELDOM),
+        _ => SELDOM,
+    };
+    seconds as u32 * 1000
 }
 
 /// The access token and the UTC second until which it holds.
@@ -70,6 +99,7 @@ pub fn summary(json: &str, symbol: &str) -> Option<Quote> {
         percent: number(last, "priceChangePercentage").unwrap_or(0.0),
         volume: number(last, "totalMatch").map_or(0, |n| n.max(0.0) as u64),
         day: text(last, "tradingDate").unwrap_or_default(),
+        held: false,
     })
 }
 
@@ -84,7 +114,8 @@ pub fn movers(all: &[Quote], most: usize) -> Vec<&Quote> {
 
 /// The newest quotes in the order of the list. A symbol that brought none this time keeps the one it had.
 pub fn merge(symbols: &[String], old: &[Quote], new: Vec<Quote>) -> Vec<Quote> {
-    symbols.iter().filter_map(|s| symbol(s)).filter_map(|s| new.iter().chain(old).find(|q| q.symbol == s).cloned()).collect()
+    let one = |s: String| new.iter().find(|q| q.symbol == s).cloned().or_else(|| old.iter().find(|q| q.symbol == s).map(|q| Quote { held: true, ..q.clone() }));
+    symbols.iter().filter_map(|s| symbol(s)).filter_map(one).collect()
 }
 
 /// `16,950` or `45.50`: thousands apart, and no more decimals than there are.
@@ -150,13 +181,27 @@ mod tests {
     }
     #[test]
     fn the_bar_takes_the_movers_and_a_failed_one_keeps_its_price() {
-        let q = |s: &str, percent, volume| Quote { symbol: s.into(), price: 1.0, change: 0.0, percent, volume, day: String::new() };
+        let q = |s: &str, percent, volume| Quote { symbol: s.into(), price: 1.0, change: 0.0, percent, volume, day: String::new(), held: false };
         let all = [q("AAA", 1.0, 50_000), q("BBB", -13.9, 100), q("CCC", -3.0, 50_000), q("DDD", 2.0, 50_000)];
         assert_eq!(movers(&all, 2).iter().map(|q| q.symbol.as_str()).collect::<Vec<_>>(), ["CCC", "DDD"]);
         assert_eq!(movers(&all, 9).len(), 4);
         let list = ["ccc".to_string(), "AAA".into(), "NEW".into()];
         let merged = merge(&list, &all, vec![q("AAA", 5.0, 1)]);
         assert_eq!(merged.iter().map(|q| (q.symbol.as_str(), q.percent)).collect::<Vec<_>>(), [("CCC", -3.0), ("AAA", 5.0)]);
+    }
+    #[test]
+    fn it_asks_every_minute_only_while_vietnam_trades_and_is_there_at_the_opening() {
+        // Monday 2026-01-05, 00:00 UTC is 07:00 in Vietnam.
+        let monday = 1_767_571_200;
+        let at = |hour: i64, minute: i64| wait(monday + (hour - 7) * 3600 + minute * 60) / 1000;
+        assert_eq!([at(8, 0), at(8, 59), at(9, 0), at(15, 4), at(15, 5)], [1800, 60, 60, 60, 1800]);
+        assert_eq!(wait(monday + 5 * 86_400 + 3 * 3600) / 1000, 1800, "Saturday");
+    }
+    #[test]
+    fn a_key_file_written_by_powershell_is_read() {
+        let utf16: Vec<u8> = [0xff, 0xfe].into_iter().chain("key\r\nsecret\r\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        assert_eq!(credentials(&decode(&utf16)), Some(("key".into(), "secret".into())));
+        assert_eq!(credentials("k\0e\0y\0\nsecret"), None);
     }
     #[test]
     fn numbers_are_short_enough_for_the_bar() {
