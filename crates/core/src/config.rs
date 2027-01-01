@@ -1484,13 +1484,20 @@ impl Config {
         }
         c
     }
+    /// A file that is whole is copied to `.bak.toml`. One that is gone, empty or not TOML gives what that copy has,
+    /// so that a cut off or mistyped file does not bring back the settings of the first day.
     pub fn load(path: &Path) -> Config {
-        let Some(t) = crate::store::read(path) else { return Config::default() };
-        if t.parse::<toml::Table>().is_err() {
+        let backup = path.with_extension("bak.toml");
+        let text = crate::store::read(path);
+        if let Some(c) = text.as_deref().and_then(Config::changed) {
+            let _ = std::fs::copy(path, &backup);
+            return c;
+        }
+        if text.is_some_and(|t| !t.trim().is_empty()) {
             // A slip made by hand would otherwise be lost for good with the next change.
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
         }
-        Config::parse(&t)
+        crate::store::read(&backup).and_then(|t| Config::changed(&t)).unwrap_or_default()
     }
     /// What the settings file says.
     pub fn text(&self) -> std::io::Result<String> {
@@ -1504,6 +1511,23 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_or_broken_file_gives_the_last_whole_settings() {
+        let dir = std::env::temp_dir().join(format!("smooth-bak-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.toml");
+        std::fs::write(&p, "[general]\nalt_space = false\n").unwrap();
+        assert!(!Config::load(&p).general.alt_space);
+        for broken in [Some("[general\n"), Some(""), Some("\0\0\0"), None] {
+            match broken {
+                Some(t) => std::fs::write(&p, t).unwrap(),
+                None => std::fs::remove_file(&p).unwrap(),
+            }
+            assert!(!Config::load(&p).general.alt_space, "{broken:?}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_calendar_has_the_colour_chosen_for_it() {
