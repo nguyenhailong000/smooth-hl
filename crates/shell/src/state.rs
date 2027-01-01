@@ -733,6 +733,9 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    pub stocks: Vec<smooth_core::stocks::Quote>,
+    /// Why the last try brought no prices; empty when it did.
+    pub stocks_error: &'static str,
     pub update: Update,
     /// A small picture of the desktop of each screen.
     pub desktops: std::collections::HashMap<isize, Rc<Bitmap>>,
@@ -934,6 +937,8 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            stocks: vec![],
+            stocks_error: "",
             update: Update::default(),
             desktops: Default::default(),
             desks: Default::default(),

@@ -2,6 +2,7 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::color::rgb;
 use smooth_core::config::{Count, Island, Showing, Units};
 use smooth_core::date::{Date, DAY};
 use smooth_core::feeds::air_level;
@@ -44,6 +45,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
+            Island::Stocks => (360.0, (PAD * 2.0 + 74.0 + st.stocks.len().max(1) as f32 * 30.0).min(max)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
@@ -160,6 +162,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
+        Island::Stocks => stocks(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
@@ -575,6 +578,30 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     }
     if p.spare > 0 {
         ui.text(&plural(p.spare as u64, "reset left to use", "resets left to use"), q.cut_top(LINE), 12.0, 400, c.dim);
+    }
+}
+
+fn stocks(ui: &mut Ui, mut a: Rect) {
+    use smooth_core::stocks::{price, volume};
+    let (st, c) = (ui.st, ui.c);
+    title(ui, &mut a, "SSI stocks", st.stocks.first().map_or("", |q| q.day.as_str()));
+    let why = if st.cfg.feeds.stocks.is_empty() { "Add symbols to feeds.stocks in config.toml" } else { st.stocks_error };
+    if !why.is_empty() {
+        ui.text(why, a.cut_bottom(28.0), 12.0, 400, c.dim);
+    }
+    for q in &st.stocks {
+        let mut r = a.cut_top(30.0);
+        let tone = if q.change > 0.0 {
+            rgb(0x22a559)
+        } else if q.change < 0.0 {
+            rgb(0xe5484d)
+        } else {
+            c.dim
+        };
+        ui.text(&q.symbol, r.cut_left(70.0), 13.0, 600, c.text);
+        ui.right(&volume(q.volume), r.cut_right(70.0), 12.0, 400, c.dim);
+        ui.right(&format!("{:+.2}%", q.percent), r.cut_right(80.0), 12.5, 400, tone);
+        ui.right(&price(q.price), r, 13.0, 600, tone);
     }
 }
 

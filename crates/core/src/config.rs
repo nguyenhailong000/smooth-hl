@@ -222,6 +222,7 @@ pub enum Island {
     Network,
     Ai,
     Github,
+    Stocks,
     ScreenTime,
     Wallpaper,
     Tray,
@@ -241,6 +242,7 @@ impl Island {
         Island::Network,
         Island::Ai,
         Island::Github,
+        Island::Stocks,
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
@@ -1052,6 +1054,8 @@ pub struct Feeds {
     pub remember: usize,
     /// The colour of a calendar, `"#rrggbb"`, by its address in `calendars`.
     pub calendar_colors: BTreeMap<String, String>,
+    /// Symbols of Vietnamese stocks for their island, in the order they are shown.
+    pub stocks: Vec<String>,
 }
 
 impl Feeds {
@@ -1317,7 +1321,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS, calendar_colors: BTreeMap::new() }
+        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS, calendar_colors: BTreeMap::new(), stocks: vec![] }
     }
 }
 

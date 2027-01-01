@@ -5,6 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::{Maker, Phase};
 use smooth_core::bluetooth::{rings, DeviceKind};
+use smooth_core::color::rgb;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, AtRest, Bar, Count, DateShows, Desks, Detail, DiskShows, Edge, GpuShows, Island, Marks, Meters, Percentage, Several, Showing, StartButton, Status, Symbol};
 use smooth_core::date::{countdown, minutes, Date};
@@ -257,6 +258,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
+        Island::Stocks => w("SSI stocks"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
@@ -906,6 +908,36 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             f.gap(4.0);
+        }
+        Island::Stocks => {
+            use smooth_core::stocks::{price, volume};
+            if st.stocks.is_empty() {
+                f.text("SSI", 13.0, 600, c.dim);
+            }
+            // An upright bar has room for one, and it is narrow.
+            let most = if f.down { 1 } else { 3 };
+            for (n, q) in st.stocks.iter().take(most).enumerate() {
+                let tone = if q.change > 0.0 {
+                    rgb(0x22a559)
+                } else if q.change < 0.0 {
+                    rgb(0xe5484d)
+                } else {
+                    c.dim
+                };
+                let percent = format!("{:+.1}%", q.percent);
+                f.gap(if n > 0 { 12.0 } else { 0.0 });
+                f.text(&q.symbol, 12.5, 600, c.text);
+                f.gap(5.0);
+                if !f.down {
+                    f.text(&price(q.price), 13.0, 600, tone);
+                    f.gap(5.0);
+                }
+                f.text(&percent, 12.0, 400, tone);
+                if !f.down {
+                    f.gap(5.0);
+                    f.text(&volume(q.volume), 12.0, 400, c.dim);
+                }
+            }
         }
         Island::Github => {
             let (today, week) = week(st, day);

@@ -8,15 +8,30 @@ This file was rewritten from a summary of the approved spec; it is not that file
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Own repository, upstream history kept | Done |
-| 2 | The updater reads releases of this repository | Code done. A private repository answers 404 to it |
+| 2 | The updater reads releases of this repository | Code done. Needs the repository public and a release |
 | 3 | Calendar colours as in Google Calendar | Config and agenda bar done. Colour values not yet entered |
-| 4 | Alt+Space launcher, as in Smooth Desktop | Not started |
-| 5 | Memory cleanup, as in Smooth Desktop | Not started. It closes background processes without a window, so it needs a confirmation step |
-| 6 | AI usage | Not started |
-| 7 | Stock ticker: price and intraday volume of the portfolio | Not started. Source: SSI FastConnect API, needs the owner's key |
-| 8 | Take in new upstream versions | By hand: `git fetch upstream && git merge upstream/main` |
-| 9 | Memory no higher than upstream's (66-88 MB measured) | Not measured for this fork |
-| 10 | Separate quality check: privacy, speed, parity | After the features |
+| 4 | Alt+Space opens Start with its search | Done, not tried on a PC. Not the NTFS file search of Smooth Desktop |
+| 5 | Memory cleanup | The memory panel of upstream already ends programs one by one. One button for all is not built |
+| 6 | AI usage | Already in upstream: the "AI limits" island |
+| 7 | Stock island: price, change, volume | Done, not tried against SSI with a real key |
+| 8 | Taskbar left/middle/right, Show desktop | Already in upstream: Settings, Islands |
+| 9 | Notice of new upstream versions | Weekly workflow opens an issue |
+| 10 | Settings survive a lost or broken file | Fallback added. The cause of the reported loss is not known |
+| 11 | Memory no higher than upstream's (66-88 MB measured) | Not measured for this fork |
+| 12 | Separate quality check | Not done |
+
+## Stocks
+
+1. Register for SSI FastConnect and make a key that reads market data only.
+2. Put the key on the first line of `%LOCALAPPDATA%\Smooth\ssi.key` and the secret on the second. Smooth seals the file for your Windows user when it first reads it.
+3. In `config.toml`:
+
+```toml
+[feeds]
+stocks = ["SSI", "FPT"]
+```
+
+4. Settings, Islands, "SSI stocks": Left, Middle or Right. Prices refresh every minute on weekdays 9:00-15:05 by the clock of the PC.
 
 ## Calendar colours
 

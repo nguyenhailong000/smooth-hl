@@ -40,7 +40,16 @@ fn status(code: u32) -> HRESULT {
 }
 
 /// What is longer than `limit` bytes is an error: a part of it could be taken for the whole. `so_far` hears how many there are.
-pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+pub fn fetch(url: &str, limit: usize, so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    request(url, "", None, false, limit, so_far)
+}
+
+/// A request that carries a secret, in a header or in its body. It goes where it was sent and nowhere else.
+pub fn secret(url: &str, headers: &str, body: Option<&str>) -> Result<String> {
+    request(url, headers, body, true, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+fn request(url: &str, headers: &str, body: Option<&str>, stay: bool, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -62,8 +71,16 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
         // No compression: with it, reading fails on some machines, and the documents are small.
         let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
-        let r = Handle::new(WinHttpOpenRequest(c.0, w!("GET"), &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
-        WinHttpSendRequest(r.0, None, None, 0, 0, 0)?;
+        let verb = if body.is_some() { w!("POST") } else { w!("GET") };
+        let r = Handle::new(WinHttpOpenRequest(c.0, verb, &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
+        if stay {
+            WinHttpSetOption(Some(r.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&WINHTTP_DISABLE_REDIRECTS.to_ne_bytes()))?;
+        }
+        let headers: Vec<u16> = headers.encode_utf16().collect();
+        let headers = (!headers.is_empty()).then_some(headers.as_slice());
+        let body = body.unwrap_or_default().as_bytes();
+        let length = body.len() as u32;
+        WinHttpSendRequest(r.0, headers, (length > 0).then_some(body.as_ptr() as _), length, length, 0)?;
         WinHttpReceiveResponse(r.0, std::ptr::null_mut())?;
         let (mut code, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;

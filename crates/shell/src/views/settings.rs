@@ -325,6 +325,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
+        Island::Stocks => "SSI stocks",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
@@ -1461,6 +1462,7 @@ mod tests {
             "feeds.github",
             "feeds.calendars",
             "feeds.calendar_colors",
+            "feeds.stocks",
             "ai.sources",
             "ai.accounts",
         ];

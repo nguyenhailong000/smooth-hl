@@ -119,6 +119,7 @@ pub enum Tick {
     Devices,
     Weather,
     Calendars,
+    Stocks,
     Github,
     Limits,
     Agents,
@@ -597,7 +598,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stocks, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.look_at_keyboard();
@@ -1097,6 +1098,17 @@ impl App {
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
+            Tick::Stocks => {
+                let wanted = self.st.cfg.bar.zone(Island::Stocks).is_some() || matches!(self.panel(), Some(What::Widget(Island::Stocks)));
+                if wanted && !self.st.cfg.feeds.stocks.is_empty() {
+                    jobs::stocks(&self.link, &self.st.cfg.feeds.stocks);
+                    // Every minute while the exchanges of Vietnam trade, seldom otherwise. The clock here is taken to be theirs.
+                    let now = util::local_now();
+                    let (day, minute) = (smooth_core::date::Date::of(now), now.rem_euclid(86_400) / 60);
+                    let open = day.weekday() < 5 && (9 * 60..15 * 60 + 5).contains(&minute);
+                    self.after(Tick::Stocks, if open { 60_000 } else { 30 * 60_000 });
+                }
+            }
             Tick::Github => {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
@@ -1246,7 +1258,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stocks] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1849,6 +1861,15 @@ impl App {
             Msg::Weather(turn, _) if !jobs::WEATHER.counts(turn) => {}
             Msg::Towns(turn, _) | Msg::Here(turn, _) if !jobs::TOWNS.counts(turn) => {}
             Msg::Events(turn, _) if !jobs::CALENDARS.counts(turn) => {}
+            Msg::Stocks(turn, _) if !jobs::STOCKS.counts(turn) => {}
+            Msg::Stocks(_, found) => {
+                match found {
+                    Ok(v) => (self.st.stocks, self.st.stocks_error) = (v, ""),
+                    // The last prices stay, each with its day.
+                    Err(e) => self.st.stocks_error = e,
+                }
+                self.dirty |= topic::STOCKS;
+            }
             Msg::Github(turn, _) if !jobs::GITHUB.counts(turn) => {}
             Msg::Weather(_, w) => match w {
                 Some(w) => {
@@ -3592,6 +3613,12 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        let shown = |c: &Config| c.bar.zone(Island::Stocks).is_some();
+        if was.feeds.stocks != now.feeds.stocks || shown(&was) != shown(&now) {
+            self.st.stocks.clear();
+            jobs::STOCKS.next();
+            self.later(Tick::Stocks, 0);
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

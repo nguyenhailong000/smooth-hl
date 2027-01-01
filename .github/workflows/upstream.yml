@@ -1,0 +1,29 @@
+name: upstream
+# Opens an issue when fursonek/smooth has commits that are not here. Merging stays a decision of a person.
+on:
+  schedule:
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git fetch -q https://github.com/fursonek/smooth main
+          n=$(git rev-list --count HEAD..FETCH_HEAD)
+          [ "$n" -gt 0 ] || exit 0
+          title="Upstream Smooth has new commits"
+          [ -z "$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ] || exit 0
+          printf '%s new commits. Merge with:\n\n    git fetch upstream && git merge upstream/main\n' "$n" > body.md
+          gh issue create --title "$title" --body-file body.md

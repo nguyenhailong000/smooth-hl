@@ -10,6 +10,7 @@ use smooth_core::ics::{self, Event};
 use smooth_core::lyrics::{self, Song};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, read_text, Picture, StashKind};
+use smooth_core::stocks::{self, Quote};
 use smooth_core::usage::{self, Plan};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
@@ -39,6 +40,7 @@ pub static WEATHER: Turn = Turn(AtomicU64::new(0));
 pub static TOWNS: Turn = Turn(AtomicU64::new(0));
 pub static CALENDARS: Turn = Turn(AtomicU64::new(0));
 pub static GITHUB: Turn = Turn(AtomicU64::new(0));
+pub static STOCKS: Turn = Turn(AtomicU64::new(0));
 pub static DOCUMENTS: Turn = Turn(AtomicU64::new(0));
 
 /// Everything that arrives from other threads. A number in front is the turn it belongs to.
@@ -110,6 +112,8 @@ pub enum Msg {
     Here(u64, Option<(f64, f64)>),
     Events(u64, Vec<Event>),
     Github(u64, Vec<(Date, u8, u32)>),
+    /// Quotes, or why there are none.
+    Stocks(u64, Result<Vec<Quote>, &'static str>),
     Limits(Vec<Plan>, Found),
     /// One of the programs has answered, or a file with limits was written.
     MoreLimits,
@@ -526,6 +530,60 @@ pub fn calendars(link: &Link, urls: Vec<(String, Option<u32>)>) {
 }
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+const SSI: &str = "https://api.ssi.com.vn/api/v3";
+/// Where the key and the secret are, in the data folder.
+const SSI_KEY: &str = "ssi.key";
+/// The token in use, the second until which it holds, and what it was made from.
+static SSI_TOKEN: std::sync::Mutex<Option<(String, i64, u64)>> = std::sync::Mutex::new(None);
+
+/// The key and the secret from their file, which is sealed for this user the first time it is read.
+fn ssi_key() -> Option<(String, String)> {
+    let path = data_dir().join(SSI_KEY);
+    let bytes = std::fs::read(&path).ok()?;
+    let plain = os::vault::unseal(bytes.clone()).ok()?;
+    let found = stocks::credentials(&String::from_utf8_lossy(&plain))?;
+    if plain == bytes {
+        let _ = smooth_core::store::write_atomic(&path, &os::vault::seal(plain));
+    }
+    Some(found)
+}
+fn ssi_token() -> Result<String, &'static str> {
+    let (key, secret) = ssi_key().ok_or("No API key: put key and secret in ssi.key")?;
+    let from = hash(&format!("{key}\n{secret}"));
+    let now = os::util::now();
+    if let Some((token, until, made)) = SSI_TOKEN.lock().unwrap().as_ref() {
+        if *made == from && now < until - 60 {
+            return Ok(token.clone());
+        }
+    }
+    let body = serde_json::json!({ "apiKey": key, "apiSecret": secret }).to_string();
+    let answer = os::web::secret(&format!("{SSI}/auth/token"), "Content-Type: application/json", Some(&body)).map_err(|_| "SSI did not accept the key")?;
+    let (token, until) = stocks::token(&answer).ok_or("SSI did not accept the key")?;
+    *SSI_TOKEN.lock().unwrap() = Some((token.clone(), until, from));
+    Ok(token)
+}
+/// The last session of each symbol. Two weeks back, so that holidays still find one.
+pub fn stocks(link: &Link, symbols: &[String]) {
+    let symbols: Vec<String> = symbols.iter().filter_map(|s| stocks::symbol(s)).take(stocks::MOST).collect();
+    let (link, turn) = (link.clone(), STOCKS.next());
+    thread("stocks", move || {
+        let iso = |d: Date| format!("{:04}-{:02}-{:02}", d.y, d.m, d.d);
+        let today = Date::of(os::util::local_now());
+        let quotes = ssi_token().and_then(|token| {
+            let header = format!("Authorization: Bearer {token}");
+            let ask = |s: &String| {
+                let url = format!("{SSI}/data/securitiesSummary?symbol={s}&from={}&to={}&pageNumber=1&pageSize=20", iso(today.add(-14)), iso(today));
+                stocks::summary(&os::web::secret(&url, &header, None).ok()?, s)
+            };
+            let all: Vec<Quote> = symbols.iter().filter_map(ask).collect();
+            if all.is_empty() {
+                return Err("SSI gave no prices");
+            }
+            Ok(all)
+        });
+        link.send(Msg::Stocks(turn, quotes));
+    });
 }
 pub fn github(link: &Link, user: &str) {
     if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
