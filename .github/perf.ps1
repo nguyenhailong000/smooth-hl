@@ -12,7 +12,7 @@ $cases = @(
   @{ name = 'fork, stock island, 23 symbols, no key'; exe = $Fork; config = $stocks }
 )
 $rows = @()
-foreach ($round in 1..3) {
+foreach ($round in 1..5) {
   foreach ($case in $cases) {
     $dir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
     New-Item -ItemType Directory $dir | Out-Null
@@ -38,11 +38,11 @@ foreach ($round in 1..3) {
   }
 }
 $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
-$median = { param($g, $k) ($g.Group.$k | Sort-Object)[1] }
+$median = { param($g, $k) ($g.Group.$k | Sort-Object)[2] }
 $md = "| case | private WS MB | working set MB | CPU ms per idle minute | threads | handles |`n|---|---|---|---|---|---|`n"
 foreach ($g in $rows | Group-Object case) {
   $md += "| $($g.Name) | $(& $median $g private_ws_MB) | $(& $median $g working_set_MB) | $(& $median $g cpu_ms_per_min) | $(& $median $g threads) | $(& $median $g handles) |`n"
 }
-Write-Host "MEDIANS of 3 runs ($env:RUNNER_ARCH)"
+Write-Host "MEDIANS of 5 runs ($env:RUNNER_ARCH)"
 Write-Host $md
 $md | Add-Content $env:GITHUB_STEP_SUMMARY

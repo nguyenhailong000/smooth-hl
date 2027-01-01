@@ -49,15 +49,27 @@ fn status(code: u32) -> HRESULT {
 
 /// What is longer than `limit` bytes is an error: a part of it could be taken for the whole. `so_far` hears how many there are.
 pub fn fetch(url: &str, limit: usize, so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
-    request(url, "", None, false, limit, so_far)
+    request(&Session::new()?, url, "", None, false, limit, so_far)
 }
 
-/// A request that carries a secret, in a header or in its body. It goes where it was sent and nowhere else.
-pub fn secret(url: &str, headers: &str, body: Option<&str>) -> Result<String> {
-    request(url, headers, body, true, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
+/// Several requests in a row to one server keep their connection when they are made through the same of these.
+pub struct Session(Handle);
+impl Session {
+    pub fn new() -> Result<Session> {
+        unsafe {
+            let agent = HSTRING::from(concat!("Smooth/", env!("CARGO_PKG_VERSION")));
+            let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
+            WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
+            Ok(Session(s))
+        }
+    }
+    /// A request that carries a secret, in a header or in its body. It goes where it was sent and nowhere else.
+    pub fn secret(&self, url: &str, headers: &str, body: Option<&str>) -> Result<String> {
+        request(self, url, headers, body, true, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
+    }
 }
 
-fn request(url: &str, headers: &str, body: Option<&str>, stay: bool, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+fn request(s: &Session, url: &str, headers: &str, body: Option<&str>, stay: bool, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -74,11 +86,8 @@ fn request(url: &str, headers: &str, body: Option<&str>, stay: bool, limit: usiz
         // SAFETY: the host pointer lies inside wide, which outlives this block.
         let after = u.lpszHostName.0.offset_from(wide.as_ptr()) as usize + u.dwHostNameLength as usize;
         let path = HSTRING::from_wide(&request_path(&wide[after..]));
-        let agent = HSTRING::from(concat!("Smooth/", env!("CARGO_PKG_VERSION")));
-        let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
-        WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
         // No compression: with it, reading fails on some machines, and the documents are small.
-        let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
+        let c = Handle::new(WinHttpConnect((s.0).0, &host, u.nPort, 0))?;
         let verb = if body.is_some() { w!("POST") } else { w!("GET") };
         let r = Handle::new(WinHttpOpenRequest(c.0, verb, &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
         if stay {

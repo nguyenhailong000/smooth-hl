@@ -550,7 +550,7 @@ fn ssi_key() -> Option<(String, String)> {
     }
     Some(found)
 }
-fn ssi_token() -> Result<String, &'static str> {
+fn ssi_token(web: &os::web::Session) -> Result<String, &'static str> {
     let (key, secret) = ssi_key().ok_or("No API key: put key and secret in ssi.key")?;
     let from = hash(&format!("{key}\n{secret}"));
     let now = os::util::now();
@@ -560,7 +560,7 @@ fn ssi_token() -> Result<String, &'static str> {
         }
     }
     let body = serde_json::json!({ "apiKey": key, "apiSecret": secret }).to_string();
-    let answer = os::web::secret(&format!("{SSI}/auth/token"), "Content-Type: application/json", Some(&body)).map_err(|_| "SSI did not accept the key")?;
+    let answer = web.secret(&format!("{SSI}/auth/token"), "Content-Type: application/json", Some(&body)).map_err(|_| "SSI did not accept the key")?;
     let (token, until) = stocks::token(&answer).ok_or("SSI did not accept the key")?;
     *SSI_TOKEN.lock().unwrap() = Some((token.clone(), until, from));
     Ok(token)
@@ -584,7 +584,9 @@ fn ssi_round(turn: u64, symbols: &[String]) -> Result<Vec<Quote>, &'static str> 
     let iso = |d: Date| format!("{:04}-{:02}-{:02}", d.y, d.m, d.d);
     // The date in Vietnam, wherever this PC is.
     let today = Date::of(os::util::now() + 7 * 3600);
-    let header = format!("Authorization: Bearer {}", ssi_token()?);
+    // One for the whole round, so that the connection is made once and not for every symbol.
+    let web = os::web::Session::new().map_err(|_| "SSI could not be asked")?;
+    let header = format!("Authorization: Bearer {}", ssi_token(&web)?);
     let mut all = vec![];
     for s in symbols {
         // The list has changed: this round is of no use any more.
@@ -594,12 +596,12 @@ fn ssi_round(turn: u64, symbols: &[String]) -> Result<Vec<Quote>, &'static str> 
         let url = format!("{SSI}/data/securitiesSummary?symbol={s}&from={}&to={}&pageNumber=1&pageSize=20", iso(today.add(-14)), iso(today));
         // The service limits how fast it is asked: a pause between symbols, and one more try when it says so.
         std::thread::sleep(std::time::Duration::from_millis(250));
-        let answer = os::web::secret(&url, &header, None).or_else(|e| {
+        let answer = web.secret(&url, &header, None).or_else(|e| {
             if !os::web::busy(&e) {
                 return Err(e);
             }
             std::thread::sleep(std::time::Duration::from_secs(2));
-            os::web::secret(&url, &header, None)
+            web.secret(&url, &header, None)
         });
         match answer {
             Ok(a) => all.extend(stocks::summary(&a, s)),
