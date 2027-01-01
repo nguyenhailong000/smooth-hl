@@ -12,6 +12,7 @@ The first release of smooth-hl, a personal fork of Smooth 0.7.1.
 - Alt+Space opens Start with its search. It can be switched off in the settings.
 - An island with prices of Vietnamese stocks from SSI, with your own key and your own list.
 - A colour of its own for each calendar, set in config.toml.
+- A Free up RAM button in the memory panel. It closes nothing.
 
 ### Better
 

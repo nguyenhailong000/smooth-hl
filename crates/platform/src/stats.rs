@@ -15,6 +15,7 @@ use windows::Win32::NetworkManagement::IpHelper::*;
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusNotPresent;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Ioctl::*;
+use windows::Win32::System::ProcessStatus::{K32EmptyWorkingSet, K32EnumProcesses};
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::IO::DeviceIoControl;
@@ -223,6 +224,31 @@ impl Sampler {
     }
 }
 
+/// Bytes of memory that are free to use right now.
+fn available() -> u64 {
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    unsafe { GlobalMemoryStatusEx(&mut m).map_or(0, |()| m.ullAvailPhys) }
+}
+/// Asks Windows to take back the memory that programs of this user hold but are not using. Nothing is closed and
+/// nothing is lost: what a program needs again comes back. Returns by how much the free memory grew.
+pub fn free_memory() -> u64 {
+    let before = available();
+    unsafe {
+        let mut pids = [0u32; 4096];
+        let mut len = 0;
+        if K32EnumProcesses(pids.as_mut_ptr(), size_of_val(&pids) as u32, &mut len).as_bool() {
+            for &pid in &pids[..len as usize / 4] {
+                // Those of others and of the system refuse, and are left alone.
+                let Ok(p) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { continue };
+                let _ = K32EmptyWorkingSet(p);
+                let _ = CloseHandle(p);
+            }
+        }
+    }
+    // The figures of Windows follow a moment later.
+    std::thread::sleep(Duration::from_millis(500));
+    available().saturating_sub(before)
+}
 /// See [`smooth_core::stats::may_end`].
 pub fn may_end(p: &Process) -> bool {
     let (windows, own) = (crate::util::explorer(), std::env::current_exe().unwrap_or_default());

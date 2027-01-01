@@ -23,6 +23,20 @@ if (Test-Path $data) {
   Write-Host "Settings copied to $copy"
 }
 
-$p = Start-Process "$tmp\$file" '--install' -Wait -PassThru
+# The running copy would write over what is brought back.
+Start-Process "$tmp\$file" '--quit' -Wait
+Start-Process "$tmp\$file" '--recover' -Wait -RedirectStandardOutput "$tmp\recover.txt"
+Get-Content "$tmp\recover.txt"
+
+# Not -Wait: that would also wait for the copy that the installer starts, which runs on.
+$p = Start-Process "$tmp\$file" '--install' -PassThru
+$null = $p.Handle
+$p.WaitForExit()
 if ($p.ExitCode -ne 0) { throw "The installer ended with $($p.ExitCode)" }
-Write-Host 'Installed. smooth.exe --uninstall removes it again.'
+
+# Start with Windows, so that nothing has to be set up again after a restart. The settings can switch it off.
+$exe = Join-Path $env:LOCALAPPDATA 'Programs\Smooth\smooth.exe'
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Smooth -Value "`"$exe`""
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -Name Smooth -ErrorAction SilentlyContinue
+Write-Host 'Installed, and set to start with Windows. smooth.exe --uninstall removes it again.'
+

@@ -286,6 +286,7 @@ impl App {
             Act::NewDesktop => self.at_desks(desks::add),
             Act::CloseDesktop => self.at_desks(desks::close),
             Act::TaskView => self.at_desks(desks::task_view),
+            Act::FreeMemory => jobs::free_memory(&self.link),
             Act::EmptyRecycleBin => {
                 self.expect();
                 self.close(false);

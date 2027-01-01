@@ -1871,6 +1871,10 @@ impl App {
             Msg::Towns(turn, _) | Msg::Here(turn, _) if !jobs::TOWNS.counts(turn) => {}
             Msg::Events(turn, _) if !jobs::CALENDARS.counts(turn) => {}
             // The list has changed meanwhile: ask for the new one.
+            Msg::Freed(n) => {
+                self.say("RAM freed", &crate::ui::bytes(n));
+                self.later(Tick::Stats, 200);
+            }
             Msg::Stocks(turn, _) if !jobs::STOCKS.counts(turn) => self.later(Tick::Stocks, 0),
             Msg::Stocks(_, found) => {
                 match found {

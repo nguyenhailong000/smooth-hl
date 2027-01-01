@@ -76,6 +76,7 @@ fn main() {
             }
         }
         "--install" => end(install::install()),
+        "--recover" => install::recover(),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),

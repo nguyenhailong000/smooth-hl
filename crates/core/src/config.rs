@@ -1507,6 +1507,29 @@ impl Config {
             let _ = std::fs::copy(path, path.with_extension("bak.toml"));
         }
     }
+    /// Takes from another settings file what this one lacks of the things that were typed or chosen once: calendars,
+    /// stocks, the town of the weather and the user at GitHub. Says what it took. Nothing that is here is replaced.
+    pub fn recover(&mut self, found: &Config) -> Vec<&'static str> {
+        let mut took = vec![];
+        if self.feeds.calendars.is_empty() && !found.feeds.calendars.is_empty() {
+            self.feeds.calendars = found.feeds.calendars.clone();
+            self.feeds.calendar_colors = found.feeds.calendar_colors.clone();
+            took.push("calendars");
+        }
+        if self.feeds.stocks.is_empty() && !found.feeds.stocks.is_empty() {
+            self.feeds.stocks = found.feeds.stocks.clone();
+            took.push("stocks");
+        }
+        if self.feeds.github.is_empty() && !found.feeds.github.is_empty() {
+            self.feeds.github = found.feeds.github.clone();
+            took.push("github");
+        }
+        if self.weather.town.is_none() && found.weather.town.is_some() {
+            self.weather = found.weather.clone();
+            took.push("weather");
+        }
+        took
+    }
     /// What the settings file says.
     pub fn text(&self) -> std::io::Result<String> {
         toml::to_string_pretty(self).map_err(std::io::Error::other)
@@ -1536,6 +1559,18 @@ mod tests {
             assert!(!Config::load(&p).general.alt_space, "{broken:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn what_was_typed_once_survives_saving_and_loading_and_can_be_taken_over() {
+        let text = "[general]\nalt_space = false\n[weather.town]\nname = \"Hanoi\"\nregion = \"Vietnam\"\nlat = 21.03\nlon = 105.85\n[feeds]\ngithub = \"someone\"\ncalendars = [\"https://example.com/a.ics\"]\nstocks = [\"VNM\"]\n[feeds.calendar_colors]\n\"https://example.com/a.ics\" = \"#0b8043\"\n";
+        let old = Config::parse(text);
+        assert_eq!(Config::parse(&old.text().unwrap()), old);
+        let mut new = Config::default();
+        assert_eq!(new.recover(&old), ["calendars", "stocks", "github", "weather"]);
+        assert_eq!((new.feeds.calendars.len(), new.weather.town.as_ref().map(|t| t.name.as_str())), (1, Some("Hanoi")));
+        assert_eq!(new.feeds.color_of("https://example.com/a.ics"), Some(0x0b8043));
+        assert!(new.recover(&old).is_empty(), "nothing is replaced");
     }
 
     #[test]

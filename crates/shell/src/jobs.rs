@@ -114,6 +114,8 @@ pub enum Msg {
     Github(u64, Vec<(Date, u8, u32)>),
     /// Quotes, or why there are none.
     Stocks(u64, Result<Vec<Quote>, &'static str>),
+    /// By how many bytes the free memory grew.
+    Freed(u64),
     Limits(Vec<Plan>, Found),
     /// One of the programs has answered, or a file with limits was written.
     MoreLimits,
@@ -615,6 +617,10 @@ fn ssi_round(turn: u64, symbols: &[String]) -> Result<Vec<Quote>, &'static str> 
         return Err("SSI gave no prices");
     }
     Ok(all)
+}
+pub fn free_memory(link: &Link) {
+    let link = link.clone();
+    thread("memory", move || link.send(Msg::Freed(os::stats::free_memory())));
 }
 pub fn github(link: &Link, user: &str) {
     if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {

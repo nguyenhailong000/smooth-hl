@@ -87,6 +87,28 @@ pub fn installed() -> bool {
 pub fn begin() -> Done {
     Command::new(exe()).arg("--install").spawn().map(drop).map_err(wrong)
 }
+/// Brings back calendars, stocks and the town from settings files that other programs hide from this one: what a
+/// packaged app writes into AppData lands in a folder of its own. Prints what it did, and no addresses.
+pub fn recover() {
+    use smooth_core::config::Config;
+    let here = util::data_dir().join("config.toml");
+    let mut now = Config::load(&here);
+    let mut took = vec![];
+    for package in std::fs::read_dir(folder("LOCALAPPDATA", "Packages")).into_iter().flatten().flatten() {
+        let other = package.path().join(r"LocalCache\Local").join(APP).join("config.toml");
+        let Some(found) = std::fs::read_to_string(&other).ok().and_then(|t| Config::changed(&t)) else { continue };
+        println!("Settings found in {}", package.file_name().to_string_lossy());
+        took.extend(now.recover(&found));
+    }
+    if took.is_empty() {
+        println!("Nothing to bring back.");
+    } else if let Err(e) = now.save(&here) {
+        println!("Could not save: {e}");
+    } else {
+        println!("Brought back: {}", took.join(", "));
+    }
+}
+
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
 pub fn install() -> Done {
     // Shortcuts are written by a COM object.

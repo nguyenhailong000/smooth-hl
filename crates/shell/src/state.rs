@@ -289,6 +289,8 @@ pub enum Act {
     CloseDesktop,
     TaskView,
     EmptyRecycleBin,
+    /// Take back memory that programs hold and do not use.
+    FreeMemory,
     /// Say nothing more about that app, or only not when it flashes; or do it again.
     Hush(String, bool),
     /// Let go of the drive with that number, so that it can be pulled out.
