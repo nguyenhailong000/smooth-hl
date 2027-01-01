@@ -1,0 +1,35 @@
+name: perf
+# Memory and idle processor time of this fork beside the upstream release, on the same machine.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/perf.ps1, .github/workflows/perf.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, file: smooth.exe }
+          - { os: windows-11-arm, file: smooth-arm64.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo build --release --locked -p smooth-shell
+      - name: The upstream release, checked against its sum
+        shell: bash
+        run: |
+          base=https://github.com/fursonek/smooth/releases/download/v0.7.1
+          mkdir upstream && cd upstream
+          curl -sSfLO "$base/${{ matrix.file }}" -O "$base/SHA256SUMS.txt"
+          grep " [ *]\?${{ matrix.file }}$" SHA256SUMS.txt | sha256sum --check --strict
+      - shell: pwsh
+        run: .github/perf.ps1 -Upstream "$PWD\upstream\${{ matrix.file }}" -Fork "$PWD\target\release\smooth.exe"
