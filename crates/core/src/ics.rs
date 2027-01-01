@@ -29,6 +29,8 @@ pub struct Event {
     pub all_day: bool,
     /// Where it takes place, if that is a video call.
     pub link: Option<String>,
+    /// The colour of its calendar as `0xrrggbb`, if one was chosen. Feeds do not carry it.
+    pub color: Option<u32>,
 }
 
 /// The address of a video call in a text. Any other address is somebody's guess at what one might want to read.
@@ -438,7 +440,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
         .into_iter()
         .map(|(start, at, end)| {
             let r = &raws[at];
-            Event { title: r.title.clone(), place: r.place.clone(), start, end, all_day: r.start.is_some_and(|x| x.1), link: r.link.clone() }
+            Event { title: r.title.clone(), place: r.place.clone(), start, end, all_day: r.start.is_some_and(|x| x.1), link: r.link.clone(), color: None }
         })
         .collect();
     out.sort_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));

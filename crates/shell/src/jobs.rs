@@ -495,7 +495,7 @@ pub fn here(link: &Link) {
     thread("here", move || link.send(Msg::Here(turn, os::place::here().ok())));
 }
 /// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy.
-pub fn calendars(link: &Link, urls: Vec<String>) {
+pub fn calendars(link: &Link, urls: Vec<(String, Option<u32>)>) {
     // Many years of appointments can be longer than other documents.
     const LARGEST: usize = 32 << 20;
     let (link, turn) = (link.clone(), CALENDARS.next());
@@ -504,7 +504,7 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
         let dir = data_dir().join("calendars");
         let _ = std::fs::create_dir_all(&dir);
         let mut all = vec![];
-        for u in &urls {
+        for (u, color) in &urls {
             let local = std::path::Path::new(u).is_file();
             let copy = dir.join(format!("{:016x}.ics", hash(u)));
             let text = if local {
@@ -518,7 +518,7 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
                     _ => std::fs::read_to_string(&copy).unwrap_or_default(),
                 }
             };
-            all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
+            all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local).into_iter().map(|e| ics::Event { color: *color, ..e }));
         }
         all.sort_by_key(|e| e.start);
         link.send(Msg::Events(turn, all));

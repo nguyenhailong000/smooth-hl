@@ -678,7 +678,7 @@ pub fn day(ui: &mut Ui) {
     let list = st.agenda(st.day);
     let times: Vec<(bool, String)> = list
         .iter()
-        .map(|(start, end, _, _, own, _)| match part(*start, *end, st.day) {
+        .map(|(start, end, _, _, own, _, _)| match part(*start, *end, st.day) {
             Part::Whole => (true, tr("All day").into()),
             // One of your own without a time is kept at midnight.
             Part::From(0) if own.is_some() => (true, tr("All day").into()),
@@ -688,11 +688,11 @@ pub fn day(ui: &mut Ui) {
         .collect();
     // The titles stay in line, also behind a long time.
     let wide = times.iter().map(|t| ui.p.measure(&t.1, 12.5, 600) + 8.0).fold(62.0, f32::max);
-    for (i, ((_, end, title, place, own, link), (all_day, when))) in list.iter().zip(&times).enumerate() {
+    for (i, ((_, end, title, place, own, link, color), (all_day, when))) in list.iter().zip(&times).enumerate() {
         let mut r = day_row(w, i).inset(0.0, 2.0);
         ui.plate(r, 11.0, c.card);
         let past = st.day < st.today() || !all_day && *end < st.now;
-        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
+        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { color.map_or(c.accent, smooth_core::color::rgb) });
         r.cut_left(18.0);
         ui.text(when, r.cut_left(wide), 12.5, 600, c.dim);
         if let Some(k) = own {

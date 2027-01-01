@@ -1323,7 +1323,8 @@ fn feeds(l: &mut List) {
             tr("Remove"),
             Act::Set(Rc::new(move |c| {
                 if i < c.feeds.calendars.len() {
-                    c.feeds.calendars.remove(i);
+                    let gone = c.feeds.calendars.remove(i);
+                    c.feeds.calendar_colors.remove(&gone);
                 }
             })),
         );

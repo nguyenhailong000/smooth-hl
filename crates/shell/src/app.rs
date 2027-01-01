@@ -1090,7 +1090,8 @@ impl App {
                 }
             }
             Tick::Calendars => {
-                let urls = self.st.cfg.feeds.calendars.clone();
+                let feeds = &self.st.cfg.feeds;
+                let urls: Vec<_> = feeds.calendars.iter().map(|u| (u.clone(), feeds.color_of(u))).collect();
                 if !urls.is_empty() {
                     jobs::calendars(&self.link, urls);
                     self.after(Tick::Calendars, 30 * 60_000);
@@ -3555,7 +3556,7 @@ impl App {
         if was.weather.air != now.weather.air {
             self.later(Tick::Weather, 0);
         }
-        if was.feeds.calendars != now.feeds.calendars {
+        if was.feeds.calendars != now.feeds.calendars || was.feeds.calendar_colors != now.feeds.calendar_colors {
             self.st.events.clear();
             jobs::CALENDARS.next();
             self.later(Tick::Calendars, 0);

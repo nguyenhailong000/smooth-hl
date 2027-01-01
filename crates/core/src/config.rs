@@ -1048,6 +1048,16 @@ pub struct Feeds {
     pub forget_days: u32,
     /// How many texts and files are remembered; pictures are fewer, see `Stash::pictures`.
     pub remember: usize,
+    /// The colour of a calendar, `"#rrggbb"`, by its address in `calendars`.
+    pub calendar_colors: BTreeMap<String, String>,
+}
+
+impl Feeds {
+    /// The chosen colour of a calendar. Anything but `#rrggbb` is none.
+    pub fn color_of(&self, address: &str) -> Option<u32> {
+        let hex = self.calendar_colors.get(address)?.strip_prefix('#')?;
+        (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| u32::from_str_radix(hex, 16).ok()).flatten()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1304,7 +1314,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS }
+        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS, calendar_colors: BTreeMap::new() }
     }
 }
 
@@ -1491,6 +1501,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_calendar_has_the_colour_chosen_for_it() {
+        let c = Config::parse("[feeds]\ncalendars = [\"a\", \"b\"]\n[feeds.calendar_colors]\na = \"#0B8043\"\nb = \"#+12345\"");
+        assert_eq!(c.feeds.color_of("a"), Some(0x0b8043));
+        assert_eq!(c.feeds.color_of("b"), None);
+        assert_eq!(c.feeds.color_of("c"), None);
+        assert_eq!(c.feeds.calendars, ["a", "b"]);
+    }
     #[test]
     fn a_reset_touches_only_what_it_names() {
         let mut c = Config::default();
