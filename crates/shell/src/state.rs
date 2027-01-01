@@ -763,6 +763,8 @@ pub struct State {
     /// In the quick search bar: all that was found, and the one group that is asked for.
     pub every: Vec<Hit>,
     pub chip: Option<u8>,
+    /// What was typed the last time, to be had again with the arrow up.
+    pub last: String,
     pub start_folder: Option<u32>,
     /// Start is open as the quick search bar of Alt+Space.
     pub bar: bool,
@@ -967,6 +969,7 @@ impl State {
             results: vec![],
             every: vec![],
             chip: None,
+            last: String::new(),
             start_folder: None,
             bar: false,
             open_folders: Default::default(),

@@ -116,6 +116,15 @@ const BAR_PAD: f32 = 12.0;
 const CHIPS: f32 = 28.0;
 const GROUP: f32 = 24.0;
 const ROUND: f32 = 48.0;
+/// The round buttons of the bar at rest, from the left; Ctrl and their number presses them too.
+pub fn buttons() -> [(char, &'static str, Act); 4] {
+    [
+        (g::APPS, tr("Apps"), Act::Open(What::Start)),
+        (g::FILE, tr("Documents"), Act::Url("shell:Personal".into())),
+        (g::SETTINGS, tr("Settings"), Act::Url("ms-settings:".into())),
+        (g::STASH, tr("Clipboard"), Act::Open(What::Clips)),
+    ]
+}
 /// The chips there are to choose from: all, and the groups something was found in.
 pub fn chips(st: &State) -> Vec<Option<u8>> {
     let mut v = vec![None];
@@ -163,14 +172,8 @@ fn quick_bar(ui: &mut Ui) {
     let mut a = ui.p.area().inset(BAR_PAD, BAR_PAD);
     let mut top = a.cut_top(ROUND);
     if !searching(st) {
-        // From the right. By the names that are there in every language.
-        let buttons = [
-            (g::STASH, tr("Clipboard"), Act::Open(What::Clips)),
-            (g::SETTINGS, tr("Settings"), Act::Url("ms-settings:".into())),
-            (g::FILE, tr("Documents"), Act::Url("shell:Personal".into())),
-            (g::APPS, tr("Apps"), Act::Open(What::Start)),
-        ];
-        for (gl, l, act) in buttons {
+        // From the right.
+        for (gl, l, act) in buttons().into_iter().rev() {
             let b = top.cut_right(ROUND);
             top.cut_right(8.0);
             bead(ui, b, ROUND / 2.0);

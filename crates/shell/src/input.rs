@@ -1491,6 +1491,16 @@ impl App {
             VK_LEFT | VK_RIGHT if searching && !menu && !ctrl && !shift && self.search_side(k) => return,
             // The letters stand in rows, other menus are read down.
             VK_UP | VK_DOWN if menu && !letters => return self.step(if k == VK_UP { -1 } else { 1 }),
+            VIRTUAL_KEY(n @ 0x31..=0x34) if ctrl && !searching && !menu && self.st.bar && !win::held(VK_MENU) && self.panel() == Some(&What::Start) => {
+                let (_, _, act) = crate::views::start::buttons()[usize::from(n - 0x31)].clone();
+                let at = self.keyboard();
+                return self.act(act, at);
+            }
+            VK_UP if !searching && !menu && self.st.bar && self.panel() == Some(&What::Start) && !self.st.last.is_empty() => {
+                self.st.drafts.insert(Field::Search, TextBox::new(&self.st.last));
+                self.dirty |= topic::EDIT;
+                return self.edited(Field::Search);
+            }
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
                 let n = self.st.results.len().min(crate::views::start::ROWS);
                 if n > 0 {

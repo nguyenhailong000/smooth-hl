@@ -5,7 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.8.1
 
-- Alt+Space opens a quick search bar of its own, apart from Start
+- Alt+Space opens a quick search bar of its own, apart from Start: round buttons at rest (Ctrl+1 to 4), chips and groups while typing (Ctrl+1 to 6), arrow up for the last search, a glass sheen
 - The installer will not run as administrator, says why when Windows blocks the program, and leaves start with Windows alone after the first install
 - Settings are brought back once, from the newest hidden copy
 

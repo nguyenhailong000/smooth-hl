@@ -2918,6 +2918,9 @@ impl App {
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
         self.cover();
+        if p.what == What::Start && !self.st.draft(Field::Search).trim().is_empty() {
+            self.st.last = self.st.draft(Field::Search).to_string();
+        }
         match p.what {
             What::Switcher => self.clear_switch(),
             What::Start => self.theirs.closed(),
