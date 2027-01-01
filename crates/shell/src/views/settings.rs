@@ -1334,6 +1334,20 @@ fn feeds(l: &mut List) {
     }
     l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://… or C:\\…ics");
     l.note(tr("Holidays come the same way: from the .ics address of a calendar with those of your country."));
+    l.section("SSI stocks");
+    for (i, symbol) in cfg.feeds.stocks.iter().enumerate() {
+        l.button(
+            symbol,
+            "",
+            tr("Remove"),
+            Act::Set(Rc::new(move |c| {
+                if i < c.feeds.stocks.len() {
+                    c.feeds.stocks.remove(i);
+                }
+            })),
+        );
+    }
+    l.field("Add symbols", "One or several, such as FPT HPG MWG", Field::Stock, "FPT");
     l.section(tr("Accounts"));
     l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
 }

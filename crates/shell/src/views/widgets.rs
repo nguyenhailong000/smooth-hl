@@ -47,8 +47,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::Stocks => {
                 // A long list takes two columns, so that all of it is in sight.
-                let (columns, n) = (stock_columns(st.stocks.len()), st.stocks.len().max(1));
-                (if columns == 2 { 660.0 } else { 360.0 }, (PAD * 2.0 + 74.0 + n.div_ceil(columns) as f32 * 30.0).min(max))
+                let (columns, n) = (stock_columns(st.cfg.feeds.stocks.len()), st.cfg.feeds.stocks.len().max(1));
+                (if columns == 2 { 660.0 } else { 360.0 }, (PAD * 2.0 + 114.0 + n.div_ceil(columns) as f32 * 30.0).min(max))
             }
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
@@ -597,15 +597,24 @@ fn stocks(ui: &mut Ui, mut a: Rect) {
     use smooth_core::stocks::{price, volume};
     let (st, c) = (ui.st, ui.c);
     title(ui, &mut a, "SSI stocks", st.stocks.first().map_or("", |q| q.day.as_str()));
-    let why = if st.cfg.feeds.stocks.is_empty() { "Add symbols to feeds.stocks in config.toml" } else { st.stocks_error };
+    let why = if st.cfg.feeds.stocks.is_empty() { "No symbols yet" } else { st.stocks_error };
     if !why.is_empty() {
         ui.text(why, a.cut_bottom(28.0), 12.0, 400, c.dim);
     }
-    let columns = stock_columns(st.stocks.len());
-    let rows = st.stocks.len().div_ceil(columns).max(1);
+    ui.button(a.cut_bottom(32.0), None, "Add or remove symbols", Kind::Normal, Act::Open(What::Settings(Page::Feeds)));
+    a.cut_bottom(8.0);
+    // By the list, so that a symbol without a price, perhaps a mistyped one, is seen.
+    let symbols = &st.cfg.feeds.stocks;
+    let columns = stock_columns(symbols.len());
+    let rows = symbols.len().div_ceil(columns).max(1);
     let wide = (a.w - (columns - 1) as f32 * 20.0) / columns as f32;
-    for (i, q) in st.stocks.iter().enumerate() {
+    for (i, symbol) in symbols.iter().enumerate() {
         let mut r = rect(a.x + (i / rows) as f32 * (wide + 20.0), a.y + (i % rows) as f32 * 30.0, wide, 30.0);
+        ui.text(symbol, r.cut_left(52.0), 13.0, 600, c.text);
+        let Some(q) = st.stocks.iter().find(|q| q.symbol.eq_ignore_ascii_case(symbol)) else {
+            ui.right("—", r, 13.0, 400, c.faint);
+            continue;
+        };
         let tone = if q.change > 0.0 {
             rgb(0x22a559)
         } else if q.change < 0.0 {
@@ -613,7 +622,6 @@ fn stocks(ui: &mut Ui, mut a: Rect) {
         } else {
             c.dim
         };
-        ui.text(&q.symbol, r.cut_left(52.0), 13.0, 600, c.text);
         ui.right(&volume(q.volume), r.cut_right(62.0), 12.0, 400, c.dim);
         ui.right(&format!("{:+.2}%", q.percent), r.cut_right(66.0), 12.5, 400, tone);
         ui.right(&price(q.price), r, 13.0, 600, tone);

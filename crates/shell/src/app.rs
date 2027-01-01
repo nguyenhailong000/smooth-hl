@@ -3622,7 +3622,8 @@ impl App {
         }
         let shown = |c: &Config| c.bar.zone(Island::Stocks).is_some();
         if was.feeds.stocks != now.feeds.stocks || shown(&was) != shown(&now) {
-            self.st.stocks.clear();
+            // What stays on the list keeps its price until the new answer is there.
+            self.st.stocks = smooth_core::stocks::merge(&now.feeds.stocks, &self.st.stocks, vec![]);
             jobs::STOCKS.next();
             self.later(Tick::Stocks, 0);
         }

@@ -24,12 +24,7 @@ This file was rewritten from a summary of the approved spec; it is not that file
 
 1. Register for SSI FastConnect and make a key that reads market data only.
 2. Put the key on the first line of `%LOCALAPPDATA%\Smooth\ssi.key` and the secret on the second. Smooth seals the file for your Windows user when it first reads it.
-3. In `config.toml`:
-
-```toml
-[feeds]
-stocks = ["SSI", "FPT"]
-```
+3. Settings, feeds page, "SSI stocks": type symbols into "Add symbols" and press Enter. Each has a Remove button.
 
 4. Settings, Islands, "SSI stocks": Left, Middle or Right. The bar shows the three that moved most (with 10,000 shares or more), the panel shows up to 30. Prices refresh every minute on weekdays 9:00-15:05 by the clock of the PC.
 

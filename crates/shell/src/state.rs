@@ -180,6 +180,8 @@ pub enum Field {
     Words,
     /// The address of a search engine of one's own.
     Engine,
+    /// Symbols to add to the stock list.
+    Stock,
     Filter,
     /// The search in what was copied.
     Clips,

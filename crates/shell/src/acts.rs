@@ -1026,6 +1026,18 @@ impl App {
                 }
                 clear(self);
             }
+            Field::Stock => {
+                let mut list = self.st.cfg.feeds.stocks.clone();
+                let left = smooth_core::stocks::add(&mut list, &text);
+                if !left.is_empty() {
+                    self.say("Not added", &left.join(", "));
+                }
+                if list != self.st.cfg.feeds.stocks {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.feeds.stocks = list);
+                }
+            }
             Field::Timer => {
                 if let Some(s) = quickadd::duration(&text) {
                     clear(self);

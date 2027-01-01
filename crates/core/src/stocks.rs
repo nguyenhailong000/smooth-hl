@@ -27,6 +27,20 @@ pub fn symbol(s: &str) -> Option<String> {
     (!s.is_empty() && s.len() <= 12 && s.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(s)
 }
 
+/// Adds what was typed, one symbol or several apart by spaces or commas. What cannot be a symbol or is too much
+/// comes back, so that it can be said.
+pub fn add(list: &mut Vec<String>, typed: &str) -> Vec<String> {
+    let mut left = vec![];
+    for word in typed.split([' ', ',', ';', '\n', '\t', '\r']).filter(|w| !w.is_empty()) {
+        match symbol(word) {
+            Some(s) if list.iter().any(|x| symbol(x).as_deref() == Some(&s)) => {}
+            Some(s) if list.len() < MOST => list.push(s),
+            _ => left.push(word.to_string()),
+        }
+    }
+    left
+}
+
 /// The key and the secret, one on each of the first two lines that say anything. `#` starts a remark.
 pub fn credentials(text: &str) -> Option<(String, String)> {
     let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
@@ -112,6 +126,14 @@ mod tests {
         assert_eq!((q.price, q.change, q.percent, q.volume, q.day.as_str()), (45.5, 1.0, 2.25, 1_250_000, "2026-05-20"));
         assert_eq!(summary(json, "FPT"), None);
         assert_eq!(summary("{}", "SSI"), None);
+    }
+    #[test]
+    fn several_symbols_are_added_once_each() {
+        let mut list = vec!["FPT".to_string()];
+        assert_eq!(add(&mut list, "hpg, fpt  mwg;A&B"), ["A&B"]);
+        assert_eq!(list, ["FPT", "HPG", "MWG"]);
+        let mut full: Vec<String> = (0..MOST).map(|n| format!("S{n}")).collect();
+        assert_eq!(add(&mut full, "NEW"), ["NEW"]);
     }
     #[test]
     fn nothing_but_letters_and_digits_goes_into_an_address() {
