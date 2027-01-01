@@ -88,25 +88,43 @@ pub fn begin() -> Done {
     Command::new(exe()).arg("--install").spawn().map(drop).map_err(wrong)
 }
 /// Brings back calendars, stocks and the town from settings files that other programs hide from this one: what a
-/// packaged app writes into AppData lands in a folder of its own. Prints what it did, and no addresses.
-pub fn recover() {
+/// packaged app writes into AppData lands in a folder of its own. The newest file is asked first. It is done once,
+/// so that what is removed afterwards stays removed. Prints what it did, and no addresses.
+pub fn recover() -> Done {
     use smooth_core::config::Config;
     let here = util::data_dir().join("config.toml");
+    let done = util::data_dir().join("recovered");
+    if done.exists() {
+        println!("Brought back before, not again.");
+        return Ok(());
+    }
+    let mut copies: Vec<_> = std::fs::read_dir(folder("LOCALAPPDATA", "Packages"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|package| {
+            let file = package.path().join(r"LocalCache\Local").join(APP).join("config.toml");
+            let changed = file.metadata().and_then(|m| m.modified()).ok()?;
+            Some((changed, file, package.file_name().to_string_lossy().into_owned()))
+        })
+        .collect();
+    copies.sort_by_key(|copy| std::cmp::Reverse(copy.0));
     let mut now = Config::load(&here);
-    let mut took = vec![];
-    for package in std::fs::read_dir(folder("LOCALAPPDATA", "Packages")).into_iter().flatten().flatten() {
-        let other = package.path().join(r"LocalCache\Local").join(APP).join("config.toml");
-        let Some(found) = std::fs::read_to_string(&other).ok().and_then(|t| Config::changed(&t)) else { continue };
-        println!("Settings found in {}", package.file_name().to_string_lossy());
-        took.extend(now.recover(&found));
+    let mut any = false;
+    for (_, file, package) in copies {
+        let Some(found) = std::fs::read_to_string(&file).ok().and_then(|t| Config::changed(&t)) else { continue };
+        let took = now.recover(&found);
+        if !took.is_empty() {
+            println!("Brought back from {package}: {}", took.join(", "));
+            any = true;
+        }
     }
-    if took.is_empty() {
+    if !any {
         println!("Nothing to bring back.");
-    } else if let Err(e) = now.save(&here) {
-        println!("Could not save: {e}");
-    } else {
-        println!("Brought back: {}", took.join(", "));
+        return Ok(());
     }
+    now.save(&here).map_err(wrong)?;
+    std::fs::write(done, "").map_err(wrong)
 }
 
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.

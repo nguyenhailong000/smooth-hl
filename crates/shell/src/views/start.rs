@@ -110,7 +110,15 @@ fn shown_height(st: &State) -> f32 {
     pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
 }
 
+/// The bar of Alt+Space: the field alone, and under it what is found, as tall for one thing as for many.
+fn bar_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let list = if searching(st) { 12.0 + ROWS as f32 * ROW } else { 0.0 };
+    (640.0f32.min(ctx.w - 24.0), (PAD + 48.0 + list + PAD).min(ctx.h - 24.0))
+}
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if st.bar {
+        return bar_size(st, ctx);
+    }
     if searching(st) {
         let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
         // Enough for any of them, so that it stays as it is while going through the list.
@@ -128,15 +136,25 @@ fn rest(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 /// Where it is in the middle of the screen. The field stays where it is when typing turns Start into search.
 pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
-    let (m, top) = (crate::layout::middle(ctx, s), crate::layout::middle(ctx, rest(st, ctx)).y);
+    let (m, mut top) = (crate::layout::middle(ctx, s), crate::layout::middle(ctx, rest(st, ctx)).y);
+    // The bar stands in the upper part of the screen, and grows downwards.
+    if st.bar {
+        top = (ctx.h * 0.22).round();
+    }
     rect(m.x, top.min(ctx.h - s.1 - 12.0).max(12.0), s.0, s.1)
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), if st.bar { 18.0 } else { 15.0 });
     a.cut_top(12.0);
+    if st.bar {
+        if searching(st) {
+            hits(ui, &mut a);
+        }
+        return;
+    }
     if searching(st) {
         return results(ui, a);
     }
@@ -422,23 +440,11 @@ fn list(ui: &mut Ui, mut a: Rect) {
     }
 }
 
-fn results(ui: &mut Ui, mut a: Rect) {
+/// What was found, one under the other.
+fn hits(ui: &mut Ui, a: &mut Rect) {
     let (st, c) = (ui.st, ui.c);
-    let mut foot = a.cut_bottom(20.0);
-    for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
-        let w = ui.p.measure(key, 11.0, 600) + 12.0;
-        let k = foot.cut_left(w);
-        ui.plate(k, 6.0, c.track);
-        ui.center(key, k, 11.0, 600, c.dim);
-        foot.cut_left(7.0);
-        let w = ui.p.measure(what, 11.5, 400) + 18.0;
-        ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
-    }
-    a.cut_bottom(12.0);
-    let mut side = a.cut_right(a.w * 0.4);
-    a.cut_right(14.0);
     if st.results.is_empty() {
-        ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
+        ui.empty(*a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
         return;
     }
     for (i, h) in st.results.iter().take(ROWS).enumerate() {
@@ -467,6 +473,24 @@ fn results(ui: &mut Ui, mut a: Rect) {
             ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
         }
     }
+}
+
+fn results(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let mut foot = a.cut_bottom(20.0);
+    for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
+        let w = ui.p.measure(key, 11.0, 600) + 12.0;
+        let k = foot.cut_left(w);
+        ui.plate(k, 6.0, c.track);
+        ui.center(key, k, 11.0, 600, c.dim);
+        foot.cut_left(7.0);
+        let w = ui.p.measure(what, 11.5, 400) + 18.0;
+        ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
+    }
+    a.cut_bottom(12.0);
+    let mut side = a.cut_right(a.w * 0.4);
+    a.cut_right(14.0);
+    hits(ui, &mut a);
     let Some(h) = st.results.get(st.selected) else { return };
     ui.card(side);
     side = side.inset(14.0, 16.0);
@@ -525,6 +549,19 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn the_bar_of_alt_space_is_apart_from_start() {
+        let mut st = state(Config::default());
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let start = super::size(&st, ctx);
+        st.bar = true;
+        let empty = middle(&st, ctx, super::size(&st, ctx));
+        assert!(empty.h < 100.0 && empty.h < start.1 && empty.w == 640.0, "{empty:?}");
+        st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("notes"));
+        let typed = middle(&st, ctx, super::size(&st, ctx));
+        assert!(typed.y == empty.y && typed.h > empty.h && typed.bottom() <= ctx.h, "{typed:?}");
+    }
+
     #[test]
     fn a_letter_leads_to_where_its_apps_are() {
         let mut st = state(Config::default());

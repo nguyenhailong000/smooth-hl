@@ -2,6 +2,7 @@
 # installs, then stops and starts the installed copy twice and looks whether everything is still there.
 param([string]$Exe)
 $ErrorActionPreference = 'Stop'
+if (-not $env:CI) { throw 'This writes over the settings of whoever runs it. It is for CI only.' }
 $env:SMOOTH_TEST = '1'
 $data = Join-Path $env:LOCALAPPDATA 'Smooth'
 $hidden = Join-Path $env:LOCALAPPDATA 'Packages\Test_0\LocalCache\Local\Smooth'

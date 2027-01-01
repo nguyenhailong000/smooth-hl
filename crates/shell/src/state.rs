@@ -759,6 +759,8 @@ pub struct State {
     pub field: Option<Field>,
     pub results: Vec<Hit>,
     pub start_folder: Option<u32>,
+    /// Start is open as the quick search bar of Alt+Space.
+    pub bar: bool,
     /// The folders that are open in the list of all apps.
     pub open_folders: std::collections::BTreeSet<String>,
     pub pin_drag: Option<smooth_core::start::Drag>,
@@ -959,6 +961,7 @@ impl State {
             field: None,
             results: vec![],
             start_folder: None,
+            bar: false,
             open_folders: Default::default(),
             pin_drag: None,
             clips: vec![],

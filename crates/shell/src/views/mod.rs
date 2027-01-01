@@ -191,7 +191,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
         What::Player => ("player".into(), (st.tab == Tab::Lyrics).to_string()),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
-        What::Start => (format!("start{}", st.draft(Field::Search).trim().is_empty()), String::new()),
+        What::Start => (format!("start{}{}", st.draft(Field::Search).trim().is_empty(), st.bar), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(_) if settings::finding(st) => ("settings".into(), "find".into()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),

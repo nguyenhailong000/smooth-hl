@@ -1167,11 +1167,11 @@ fn keys(l: &mut List) {
     if cfg.general.win_key {
         l.toggle("Win+S", tr("Opens this search. Switched off, that of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
     }
-    l.toggle("Alt+Space", tr("Start and search"), cfg.general.alt_space, |c| c.general.alt_space ^= true);
+    l.toggle("Alt+Space", tr("Search apps, files and the web"), cfg.general.alt_space, |c| c.general.alt_space ^= true);
     l.section(tr("All shortcuts"));
     for (k, t) in [
         ("Win", tr("Start and search")),
-        ("Alt + Space", tr("Start and search")),
+        ("Alt + Space", tr("Search apps, files and the web")),
         ("Win + 1…9", tr("Open or switch to an app on the bar")),
         ("Win + Shift + 1…9", tr("New window of that app")),
         ("Win + A", tr("Quick settings")),

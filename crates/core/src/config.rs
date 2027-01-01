@@ -1525,7 +1525,7 @@ impl Config {
             took.push("github");
         }
         if self.weather.town.is_none() && found.weather.town.is_some() {
-            self.weather = found.weather.clone();
+            self.weather.town = found.weather.town.clone();
             took.push("weather");
         }
         took

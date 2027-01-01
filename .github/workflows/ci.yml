@@ -51,6 +51,19 @@ jobs:
       - name: Settings come back, are installed with, and survive a restart
         shell: pwsh
         run: .github/restart.ps1 -Exe "$PWD\target\release\smooth.exe"
+      - name: Pictures of the quick search bar and of Start
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          foreach ($v in 'quick-bar', 'quick-bar-typed', 'search', 'start') {
+            $p = Start-Process target\release\smooth.exe "--render $v shots\$v.png" -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(60000) -or $p.ExitCode -ne 0) { throw "could not draw $v" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.arch }}
+          path: shots
       - uses: actions/upload-artifact@v4
         with:
           name: smooth-${{ matrix.arch }}

@@ -331,6 +331,8 @@ pub struct App {
     pub key_used: bool,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
+    /// What opens next is the quick search bar.
+    pub ask_bar: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
     active: bool,
@@ -522,6 +524,7 @@ impl App {
             focus: None,
             focus_name: String::new(),
             soft: false,
+            ask_bar: false,
             before: 0,
             passing: None,
             active: false,
@@ -2719,6 +2722,8 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        // Before anything is placed. It stays as it is while the panel leaves.
+        self.st.bar = std::mem::take(&mut self.ask_bar) && what == What::Start;
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();

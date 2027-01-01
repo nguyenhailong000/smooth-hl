@@ -1768,6 +1768,14 @@ impl App {
 
     // Keys pressed anywhere, from the hook.
 
+    /// The Windows key asks for Start, also while the quick search bar is there.
+    fn leave_bar(&mut self) {
+        if self.st.bar && self.panel() == Some(&What::Start) {
+            let before = self.before;
+            self.close(false);
+            self.before = before;
+        }
+    }
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
         let toggle = |a: &mut App, w: What, any: bool| {
@@ -1787,7 +1795,10 @@ impl App {
         };
         match k {
             Key::Language => self.look_at_keyboard(),
-            Key::Win => toggle(self, What::Start, true),
+            Key::Win => {
+                self.leave_bar();
+                toggle(self, What::Start, true)
+            }
             Key::System => {
                 let here = self.here();
                 if self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::System) && m.monitor == here) {
@@ -1806,7 +1817,19 @@ impl App {
                     self.open_menu(What::Menu(Menu::System), here, r.cx(), r.cy());
                 }
             }
-            Key::Search => toggle(self, What::Start, false),
+            // Alt+Space: a bar of its own, and not Start.
+            Key::Search => {
+                if self.panel() == Some(&What::Start) {
+                    if self.st.bar {
+                        return self.close(true);
+                    }
+                    let before = self.before;
+                    self.close(false);
+                    self.before = before;
+                }
+                self.ask_bar = true;
+                toggle(self, What::Start, false)
+            }
             Key::Clips => toggle(self, What::Clips, false),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
