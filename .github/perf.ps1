@@ -1,7 +1,8 @@
 # Runs copies of Smooth beside the taskbar, one at a time, and reports what each costs while nothing happens.
 param([string]$Upstream, [string]$Fork)
 $ErrorActionPreference = 'Stop'
-$symbols = 'FMC HPG MWG ACB CTG MBB VPB TCB TV2 DP3 CTD FPT VHC FRT MSN SGN ABT PHP VCB STB HDB NNC F88'.Split(' ')
+# Made-up symbols: only their number matters here.
+$symbols = 1..23 | ForEach-Object { 'X{0:d2}' -f $_ }
 $list = ($symbols | ForEach-Object { "`"$_`"" }) -join ', '
 $plain = "[general]`nwelcomed = true`nupdates = false`n"
 $stocks = $plain + "[bar]`norder = [`"disk`", `"memory`", `"cpu`", `"status`", `"pill`", `"apps`", `"ai`", `"stocks`"]`n[feeds]`nstocks = [$list]`n"

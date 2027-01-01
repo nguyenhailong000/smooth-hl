@@ -124,20 +124,20 @@ mod tests {
             {"symbol":"VNM","tradingDate":"2026-05-21","close":"1"}]}"#;
         let q = summary(json, "SSI").unwrap();
         assert_eq!((q.price, q.change, q.percent, q.volume, q.day.as_str()), (45.5, 1.0, 2.25, 1_250_000, "2026-05-20"));
-        assert_eq!(summary(json, "FPT"), None);
+        assert_eq!(summary(json, "VIC"), None);
         assert_eq!(summary("{}", "SSI"), None);
     }
     #[test]
     fn several_symbols_are_added_once_each() {
-        let mut list = vec!["FPT".to_string()];
-        assert_eq!(add(&mut list, "hpg, fpt  mwg;A&B"), ["A&B"]);
-        assert_eq!(list, ["FPT", "HPG", "MWG"]);
+        let mut list = vec!["VNM".to_string()];
+        assert_eq!(add(&mut list, "vic, vnm  gas;A&B"), ["A&B"]);
+        assert_eq!(list, ["VNM", "VIC", "GAS"]);
         let mut full: Vec<String> = (0..MOST).map(|n| format!("S{n}")).collect();
         assert_eq!(add(&mut full, "NEW"), ["NEW"]);
     }
     #[test]
     fn nothing_but_letters_and_digits_goes_into_an_address() {
-        assert_eq!(symbol(" fpt "), Some("FPT".into()));
+        assert_eq!(symbol(" vnm "), Some("VNM".into()));
         assert_eq!(symbol("A&b=1"), None);
         assert_eq!(symbol(""), None);
     }

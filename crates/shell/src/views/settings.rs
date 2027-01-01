@@ -1347,7 +1347,7 @@ fn feeds(l: &mut List) {
             })),
         );
     }
-    l.field("Add symbols", "One or several, such as FPT HPG MWG", Field::Stock, "FPT");
+    l.field("Add symbols", "One or several, such as VNM VIC GAS", Field::Stock, "VNM");
     l.section(tr("Accounts"));
     l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
 }
