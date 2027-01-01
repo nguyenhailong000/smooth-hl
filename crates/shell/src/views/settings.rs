@@ -1458,6 +1458,7 @@ mod tests {
             "weather.town",
             "feeds.github",
             "feeds.calendars",
+            "feeds.calendar_colors",
             "ai.sources",
             "ai.accounts",
         ];
