@@ -1,4 +1,5 @@
 //! Start and search are one panel: typing turns the first into the second.
+use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::applist::{self, Row};
@@ -110,13 +111,95 @@ fn shown_height(st: &State) -> f32 {
     pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
 }
 
-/// The bar of Alt+Space: the field alone, and under it as much as was found.
+/// The quick search bar of Alt+Space: the field and a few round buttons, and under the field what is found, by groups.
+const BAR_PAD: f32 = 12.0;
+const CHIPS: f32 = 28.0;
+const GROUP: f32 = 24.0;
+const ROUND: f32 = 48.0;
+/// The chips there are to choose from: all, and the groups something was found in.
+pub fn chips(st: &State) -> Vec<Option<u8>> {
+    let mut v = vec![None];
+    v.extend((0..search::GROUPS.len() as u8).filter(|g| st.chip == Some(*g) || search::found(st).iter().any(|h| search::group(h) == *g)).map(Some));
+    v
+}
+/// How many headings stand over the results.
+fn headings(st: &State) -> usize {
+    if st.chip.is_some() {
+        return 0;
+    }
+    let mut g: Vec<u8> = st.results.iter().take(ROWS).map(search::group).collect();
+    g.dedup();
+    g.len()
+}
 fn bar_size(st: &State, ctx: Ctx) -> (f32, f32) {
     // Room for a few rows also says that nothing was found.
     let found = if st.results.is_empty() { 3 } else { st.results.len().min(ROWS) };
-    let list = if searching(st) { 12.0 + found as f32 * ROW } else { 0.0 };
-    (640.0f32.min(ctx.w - 24.0), (PAD + 48.0 + list + PAD).min(ctx.h - 24.0))
+    let list = if searching(st) { 8.0 + CHIPS + 6.0 + headings(st) as f32 * GROUP + found as f32 * ROW } else { 0.0 };
+    (640.0f32.min(ctx.w - 24.0), (BAR_PAD + ROUND + list + BAR_PAD).min(ctx.h - 24.0))
 }
+/// A bright rim and a sheen from above, as on a drop of glass. A contrast theme has outlines of its own.
+fn sheen(ui: &Ui) {
+    if ui.c.edge.is_some() {
+        return;
+    }
+    let r = ui.p.area();
+    let round = crate::views::radius(ui.st, &What::Start, (r.w, r.h));
+    let light = if ui.c.dark { 1.0 } else { 2.6 };
+    let white = |a: f32| Color::WHITE.alpha((a * light).min(1.0));
+    ui.p.fill_gradient(r.inset(1.0, 1.0), round - 1.0, &[(0.0, white(0.11)), (0.35, white(0.025)), (0.75, white(0.0)), (1.0, white(0.06))], false);
+    ui.p.stroke(r.inset(0.5, 0.5), round - 0.5, 1.0, white(0.22));
+}
+fn bead(ui: &Ui, r: Rect, radius: f32) {
+    if ui.c.edge.is_some() {
+        return ui.plate(r, radius, ui.c.card);
+    }
+    let white = Color::WHITE.alpha(if ui.c.dark { 0.08 } else { 0.45 });
+    ui.p.fill(r, radius, white);
+    ui.p.stroke(r.inset(0.5, 0.5), radius - 0.5, 1.0, white);
+}
+fn quick_bar(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    sheen(ui);
+    let mut a = ui.p.area().inset(BAR_PAD, BAR_PAD);
+    let mut top = a.cut_top(ROUND);
+    if !searching(st) {
+        // From the right. By the names that are there in every language.
+        let buttons = [
+            (g::STASH, tr("Clipboard"), Act::Open(What::Clips)),
+            (g::SETTINGS, tr("Settings"), Act::Url("ms-settings:".into())),
+            (g::FILE, tr("Documents"), Act::Url("shell:Personal".into())),
+            (g::APPS, tr("Apps"), Act::Open(What::Start)),
+        ];
+        for (gl, l, act) in buttons {
+            let b = top.cut_right(ROUND);
+            top.cut_right(8.0);
+            bead(ui, b, ROUND / 2.0);
+            ui.icon_button(b, gl, l, act).tip = Some(l.into());
+        }
+    }
+    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 18.0);
+    if !searching(st) {
+        return;
+    }
+    a.cut_top(8.0);
+    let mut row = a.cut_top(CHIPS);
+    for only in chips(st) {
+        let name = tr(only.map_or("All", |g| search::GROUPS[g as usize]));
+        let chip = row.cut_left(ui.p.measure(name, 12.0, 600) + 24.0);
+        row.cut_left(6.0);
+        let on = st.chip == only;
+        if on {
+            ui.p.fill(chip, CHIPS / 2.0, c.accent);
+        } else {
+            bead(ui, chip, CHIPS / 2.0);
+        }
+        ui.spot(chip, name, CHIPS / 2.0, Act::Shows(only)).role = Role::Radio(on);
+        ui.center(name, chip, 12.0, 600, if on { c.on_accent } else { c.dim });
+    }
+    a.cut_top(6.0);
+    hits(ui, &mut a, st.chip.is_none());
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if st.bar {
         return bar_size(st, ctx);
@@ -148,15 +231,12 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    let mut a = ui.p.area().inset(PAD, PAD);
-    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), if st.bar { 18.0 } else { 15.0 });
-    a.cut_top(12.0);
     if st.bar {
-        if searching(st) {
-            hits(ui, &mut a);
-        }
-        return;
+        return quick_bar(ui);
     }
+    let mut a = ui.p.area().inset(PAD, PAD);
+    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    a.cut_top(12.0);
     if searching(st) {
         return results(ui, a);
     }
@@ -443,13 +523,17 @@ fn list(ui: &mut Ui, mut a: Rect) {
 }
 
 /// What was found, one under the other.
-fn hits(ui: &mut Ui, a: &mut Rect) {
+fn hits(ui: &mut Ui, a: &mut Rect, grouped: bool) {
     let (st, c) = (ui.st, ui.c);
     if st.results.is_empty() {
         ui.empty(*a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
         return;
     }
+    let mut before = None;
     for (i, h) in st.results.iter().take(ROWS).enumerate() {
+        if grouped && before.replace(search::group(h)) != Some(search::group(h)) {
+            ui.text(tr(search::GROUPS[search::group(h) as usize]), a.cut_top(GROUP).inset(10.0, 0.0), 11.5, 600, c.dim);
+        }
         let r = a.cut_top(ROW);
         let q = r.inset(0.0, 1.5);
         if i == st.selected {
@@ -492,7 +576,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
     a.cut_bottom(12.0);
     let mut side = a.cut_right(a.w * 0.4);
     a.cut_right(14.0);
-    hits(ui, &mut a);
+    hits(ui, &mut a, false);
     let Some(h) = st.results.get(st.selected) else { return };
     ui.card(side);
     side = side.inset(14.0, 16.0);
@@ -558,7 +642,7 @@ mod tests {
         let start = super::size(&st, ctx);
         st.bar = true;
         let empty = middle(&st, ctx, super::size(&st, ctx));
-        assert!(empty.h < 100.0 && empty.h < start.1 && empty.w == 640.0, "{empty:?}");
+        assert!(empty.h == 72.0 && empty.h < start.1 && empty.w == 640.0, "{empty:?}");
         st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("notes"));
         let typed = middle(&st, ctx, super::size(&st, ctx));
         assert!(typed.y == empty.y && typed.h > empty.h && typed.bottom() <= ctx.h, "{typed:?}");

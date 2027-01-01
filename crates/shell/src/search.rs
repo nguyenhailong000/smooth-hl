@@ -122,9 +122,12 @@ fn app_actions(st: &State, id: &str, app: Option<&App>) -> [Vec<(char, &'static 
 }
 /// After something was pinned or unpinned, with the results still on the screen.
 pub fn pins_changed(st: &mut State) {
-    let more: Vec<_> = st.results.iter().map(|h| if let Act::Launch(id) = &h.act { Some(with_app(st, id).concat()) } else { None }).collect();
-    for (h, more) in st.results.iter_mut().zip(more) {
-        h.more = more.unwrap_or(std::mem::take(&mut h.more));
+    for mut list in [std::mem::take(&mut st.results), std::mem::take(&mut st.every)].into_iter().enumerate() {
+        let more: Vec<_> = list.1.iter().map(|h| if let Act::Launch(id) = &h.act { Some(with_app(st, id).concat()) } else { None }).collect();
+        for (h, more) in list.1.iter_mut().zip(more) {
+            h.more = more.unwrap_or(std::mem::take(&mut h.more));
+        }
+        *(if list.0 == 0 { &mut st.results } else { &mut st.every }) = std::mem::take(&mut list.1);
     }
 }
 pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
@@ -239,6 +242,48 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     sort(&mut v);
     v
 }
+/// The groups of the quick search bar, by the names of their chips.
+pub const GROUPS: [&str; 5] = ["Apps", "Files", "Settings", "Command", "Web"];
+pub fn group(h: &Hit) -> u8 {
+    match &h.act {
+        Act::Launch(_) | Act::Window(_) => 0,
+        _ if matches!(h.icon, IconRef::File(_)) => 1,
+        _ if h.kind == tr("App") => 0,
+        _ if h.kind == tr("Settings") => 2,
+        _ if h.kind == tr("Web") => 4,
+        _ => 3,
+    }
+}
+/// What the bar shows: the best few, or the best few of one group, with each group in one piece. The group of the
+/// best result comes first, so that the best result stays on top.
+fn arrange(all: &[Hit], only: Option<u8>) -> Vec<Hit> {
+    let mut v: Vec<Hit> = all.iter().filter(|h| only.is_none_or(|g| group(h) == g)).take(crate::views::start::ROWS).cloned().collect();
+    let mut order = vec![];
+    for g in v.iter().map(group) {
+        if !order.contains(&g) {
+            order.push(g);
+        }
+    }
+    v.sort_by_key(|h| order.iter().position(|g| *g == group(h)));
+    v
+}
+/// Everything that was found, whether or not the bar shows it.
+pub fn found(st: &State) -> &[Hit] {
+    if st.bar {
+        &st.every
+    } else {
+        &st.results
+    }
+}
+pub fn set(st: &mut State, all: Vec<Hit>) {
+    if st.bar {
+        st.results = arrange(&all, st.chip);
+        st.every = all;
+    } else {
+        st.results = all;
+    }
+}
+
 /// The name a result is remembered by when it is chosen: apps, tools and pages of the settings. What is typed to find
 /// anything else, the web above all, is nobody's business and is not written down.
 pub fn habit(h: &Hit) -> Option<&str> {
@@ -284,6 +329,26 @@ mod tests {
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
+    }
+    #[test]
+    fn the_bar_keeps_each_group_together_and_the_best_on_top() {
+        let mut st = state();
+        st.bar = true;
+        let all = results(&st, "no");
+        let best = all[0].title.clone();
+        set(&mut st, all);
+        assert_eq!(st.results[0].title, best);
+        let mut seen: Vec<u8> = st.results.iter().map(group).collect();
+        seen.dedup();
+        let groups = seen.len();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), groups, "a group is in two pieces");
+        st.chip = Some(4);
+        let all = found(&st).to_vec();
+        set(&mut st, all);
+        assert!(!st.results.is_empty() && st.results.iter().all(|h| group(h) == 4));
+        assert!(found(&st).len() > st.results.len(), "the rest is kept");
     }
     #[test]
     fn an_app_hidden_from_the_bar_can_be_pinned_there_again() {

@@ -240,6 +240,8 @@ impl Act {
 #[derive(Clone)]
 pub enum Act {
     None,
+    /// Show one group of what the quick search bar found, or all.
+    Shows(Option<u8>),
     Open(What),
     Toggle(What),
     Close,
@@ -758,6 +760,9 @@ pub struct State {
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
+    /// In the quick search bar: all that was found, and the one group that is asked for.
+    pub every: Vec<Hit>,
+    pub chip: Option<u8>,
     pub start_folder: Option<u32>,
     /// Start is open as the quick search bar of Alt+Space.
     pub bar: bool,
@@ -960,6 +965,8 @@ impl State {
             drafts: Default::default(),
             field: None,
             results: vec![],
+            every: vec![],
+            chip: None,
             start_folder: None,
             bar: false,
             open_folders: Default::default(),

@@ -288,7 +288,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.bar = true;
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
-            st.results = crate::search::results(st, "no");
+            let all = crate::search::results(st, "no");
+            crate::search::set(st, all);
             What::Start
         }
         "code" => What::Code,

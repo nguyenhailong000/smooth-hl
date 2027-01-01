@@ -1859,9 +1859,11 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
-                    st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
-                    st.results.extend(v.iter().map(crate::search::file_hit));
-                    crate::search::sort(&mut st.results);
+                    let mut all = crate::search::found(st).to_vec();
+                    all.retain(|h| !matches!(h.icon, IconRef::File(_)));
+                    all.extend(v.iter().map(crate::search::file_hit));
+                    crate::search::sort(&mut all);
+                    crate::search::set(st, all);
                     self.dirty |= topic::SEARCH;
                 }
             }
@@ -2373,7 +2375,8 @@ impl App {
         if q.trim().is_empty() {
             return;
         }
-        self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
+        let all = crate::search::refresh(&self.st, &q, crate::search::found(&self.st));
+        crate::search::set(&mut self.st, all);
         self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
     }
 
@@ -2723,6 +2726,7 @@ impl App {
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         // Before anything is placed. It stays as it is while the panel leaves.
+        let was_bar = self.st.bar;
         self.st.bar = std::mem::take(&mut self.ask_bar) && what == What::Start;
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
@@ -2757,7 +2761,8 @@ impl App {
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
-        let fresh = self.panel() != Some(&what);
+        // From the quick search bar to Start is to another panel.
+        let fresh = self.panel() != Some(&what) || was_bar != self.st.bar;
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.cover();
@@ -2835,6 +2840,7 @@ impl App {
                 self.st.start_folder = None;
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
+                (self.st.every, self.st.chip) = (vec![], None);
                 self.st.can_hibernate = util::session::can_hibernate();
                 self.st.open_folders.clear();
                 self.st.user_picture = util::account_picture();

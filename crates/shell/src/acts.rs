@@ -490,6 +490,12 @@ impl App {
             }
             Act::Field(f) => self.set_field(Some(f)),
             Act::Submit(f) => self.submit(f),
+            Act::Shows(only) => {
+                let all = crate::search::found(&self.st).to_vec();
+                (self.st.chip, self.st.selected) = (only, 0);
+                crate::search::set(&mut self.st, all);
+                self.dirty |= topic::SEARCH;
+            }
             Act::Result(i) => {
                 if let Some(h) = self.st.results.get(i).cloned() {
                     self.chose(&h);

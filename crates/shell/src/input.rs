@@ -1411,7 +1411,12 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                if self.st.draft(f).trim().is_empty() {
+                    self.st.chip = None;
+                }
+                let all = crate::search::results(&self.st, self.st.draft(f));
+                crate::search::set(&mut self.st, all);
+                self.st.selected = 0;
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -1474,6 +1479,15 @@ impl App {
             }
             _ if self.clips_key(k, ctrl) => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
+            // Ctrl and a number chooses a chip of the quick search bar. With Alt it may be a letter being typed.
+            VIRTUAL_KEY(n @ 0x31..=0x36) if ctrl && searching && !menu && self.st.bar && !win::held(VK_MENU) => {
+                let chips = crate::views::start::chips(&self.st);
+                if let Some(only) = chips.get(usize::from(n - 0x31)).copied() {
+                    let at = self.keyboard();
+                    self.act(Act::Shows(only), at);
+                }
+                return;
+            }
             VK_LEFT | VK_RIGHT if searching && !menu && !ctrl && !shift && self.search_side(k) => return,
             // The letters stand in rows, other menus are read down.
             VK_UP | VK_DOWN if menu && !letters => return self.step(if k == VK_UP { -1 } else { 1 }),
