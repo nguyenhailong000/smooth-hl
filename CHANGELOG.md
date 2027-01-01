@@ -3,6 +3,21 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+The first release of smooth-hl, a personal fork of Smooth 0.7.1.
+
+### New
+
+- Alt+Space opens Start with its search. It can be switched off in the settings.
+- An island with prices of Vietnamese stocks from SSI, with your own key and your own list.
+- A colour of its own for each calendar, set in config.toml.
+
+### Better
+
+- Settings that are lost or broken come back from a copy.
+- Updates come from smooth-hl.
+
 ## 0.7.1
 
 ### Fixed
