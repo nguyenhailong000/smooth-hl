@@ -110,9 +110,11 @@ fn shown_height(st: &State) -> f32 {
     pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
 }
 
-/// The bar of Alt+Space: the field alone, and under it what is found, as tall for one thing as for many.
+/// The bar of Alt+Space: the field alone, and under it as much as was found.
 fn bar_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let list = if searching(st) { 12.0 + ROWS as f32 * ROW } else { 0.0 };
+    // Room for a few rows also says that nothing was found.
+    let found = if st.results.is_empty() { 3 } else { st.results.len().min(ROWS) };
+    let list = if searching(st) { 12.0 + found as f32 * ROW } else { 0.0 };
     (640.0f32.min(ctx.w - 24.0), (PAD + 48.0 + list + PAD).min(ctx.h - 24.0))
 }
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {

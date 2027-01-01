@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.1
+
+- Alt+Space opens a quick search bar of its own, apart from Start
+- The installer will not run as administrator, says why when Windows blocks the program, and leaves start with Windows alone after the first install
+- Settings are brought back once, from the newest hidden copy
+
 ## 0.8.0
 
 The first release of smooth-hl, a personal fork of Smooth 0.7.1.
