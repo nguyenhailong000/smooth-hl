@@ -45,7 +45,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
-            Island::Stocks => (360.0, (PAD * 2.0 + 74.0 + st.stocks.len().max(1) as f32 * 30.0).min(max)),
+            Island::Stocks => {
+                // A long list takes two columns, so that all of it is in sight.
+                let (columns, n) = (stock_columns(st.stocks.len()), st.stocks.len().max(1));
+                (if columns == 2 { 660.0 } else { 360.0 }, (PAD * 2.0 + 74.0 + n.div_ceil(columns) as f32 * 30.0).min(max))
+            }
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
@@ -581,6 +585,14 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     }
 }
 
+fn stock_columns(n: usize) -> usize {
+    if n > 12 {
+        2
+    } else {
+        1
+    }
+}
+
 fn stocks(ui: &mut Ui, mut a: Rect) {
     use smooth_core::stocks::{price, volume};
     let (st, c) = (ui.st, ui.c);
@@ -589,8 +601,11 @@ fn stocks(ui: &mut Ui, mut a: Rect) {
     if !why.is_empty() {
         ui.text(why, a.cut_bottom(28.0), 12.0, 400, c.dim);
     }
-    for q in &st.stocks {
-        let mut r = a.cut_top(30.0);
+    let columns = stock_columns(st.stocks.len());
+    let rows = st.stocks.len().div_ceil(columns).max(1);
+    let wide = (a.w - (columns - 1) as f32 * 20.0) / columns as f32;
+    for (i, q) in st.stocks.iter().enumerate() {
+        let mut r = rect(a.x + (i / rows) as f32 * (wide + 20.0), a.y + (i % rows) as f32 * 30.0, wide, 30.0);
         let tone = if q.change > 0.0 {
             rgb(0x22a559)
         } else if q.change < 0.0 {
@@ -598,9 +613,9 @@ fn stocks(ui: &mut Ui, mut a: Rect) {
         } else {
             c.dim
         };
-        ui.text(&q.symbol, r.cut_left(70.0), 13.0, 600, c.text);
-        ui.right(&volume(q.volume), r.cut_right(70.0), 12.0, 400, c.dim);
-        ui.right(&format!("{:+.2}%", q.percent), r.cut_right(80.0), 12.5, 400, tone);
+        ui.text(&q.symbol, r.cut_left(52.0), 13.0, 600, c.text);
+        ui.right(&volume(q.volume), r.cut_right(62.0), 12.0, 400, c.dim);
+        ui.right(&format!("{:+.2}%", q.percent), r.cut_right(66.0), 12.5, 400, tone);
         ui.right(&price(q.price), r, 13.0, 600, tone);
     }
 }

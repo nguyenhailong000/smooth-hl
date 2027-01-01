@@ -2,7 +2,9 @@
 use serde_json::Value;
 
 /// How many symbols are asked for. Each is a request of its own, and the service limits those.
-pub const MOST: usize = 12;
+pub const MOST: usize = 30;
+/// Fewer shares than this on a day make a price move say little.
+pub const THIN: u64 = 10_000;
 
 /// The last session of one symbol that there is anything about.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +59,20 @@ pub fn summary(json: &str, symbol: &str) -> Option<Quote> {
     })
 }
 
+/// The symbols for the bar, which has little room: those that moved most, of the ones with real trade behind them.
+pub fn movers(all: &[Quote], most: usize) -> Vec<&Quote> {
+    let mut v: Vec<&Quote> = all.iter().collect();
+    // A stable sort: among equals the order of the list stays.
+    v.sort_by(|a, b| (b.volume >= THIN).cmp(&(a.volume >= THIN)).then(b.percent.abs().total_cmp(&a.percent.abs())));
+    v.truncate(most);
+    v
+}
+
+/// The newest quotes in the order of the list. A symbol that brought none this time keeps the one it had.
+pub fn merge(symbols: &[String], old: &[Quote], new: Vec<Quote>) -> Vec<Quote> {
+    symbols.iter().filter_map(|s| symbol(s)).filter_map(|s| new.iter().chain(old).find(|q| q.symbol == s).cloned()).collect()
+}
+
 /// `16,950` or `45.50`: thousands apart, and no more decimals than there are.
 pub fn price(p: f64) -> String {
     let decimals = if p.fract() == 0.0 { 0 } else { 2 };
@@ -109,6 +125,16 @@ mod tests {
         assert_eq!(token("{\"accessToken\":\"a\\r\\nb\"}"), None);
         assert_eq!(credentials("# mine\n\nkey\n secret \n"), Some(("key".into(), "secret".into())));
         assert_eq!(credentials("only-one\n"), None);
+    }
+    #[test]
+    fn the_bar_takes_the_movers_and_a_failed_one_keeps_its_price() {
+        let q = |s: &str, percent, volume| Quote { symbol: s.into(), price: 1.0, change: 0.0, percent, volume, day: String::new() };
+        let all = [q("AAA", 1.0, 50_000), q("BBB", -13.9, 100), q("CCC", -3.0, 50_000), q("DDD", 2.0, 50_000)];
+        assert_eq!(movers(&all, 2).iter().map(|q| q.symbol.as_str()).collect::<Vec<_>>(), ["CCC", "DDD"]);
+        assert_eq!(movers(&all, 9).len(), 4);
+        let list = ["ccc".to_string(), "AAA".into(), "NEW".into()];
+        let merged = merge(&list, &all, vec![q("AAA", 5.0, 1)]);
+        assert_eq!(merged.iter().map(|q| (q.symbol.as_str(), q.percent)).collect::<Vec<_>>(), [("CCC", -3.0), ("AAA", 5.0)]);
     }
     #[test]
     fn numbers_are_short_enough_for_the_bar() {

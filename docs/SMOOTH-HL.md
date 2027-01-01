@@ -31,7 +31,7 @@ This file was rewritten from a summary of the approved spec; it is not that file
 stocks = ["SSI", "FPT"]
 ```
 
-4. Settings, Islands, "SSI stocks": Left, Middle or Right. Prices refresh every minute on weekdays 9:00-15:05 by the clock of the PC.
+4. Settings, Islands, "SSI stocks": Left, Middle or Right. The bar shows the three that moved most (with 10,000 shares or more), the panel shows up to 30. Prices refresh every minute on weekdays 9:00-15:05 by the clock of the PC.
 
 ## Calendar colours
 

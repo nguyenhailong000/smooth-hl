@@ -910,13 +910,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(4.0);
         }
         Island::Stocks => {
-            use smooth_core::stocks::{price, volume};
+            use smooth_core::stocks::{movers, price, volume};
             if st.stocks.is_empty() {
                 f.text("SSI", 13.0, 600, c.dim);
             }
             // An upright bar has room for one, and it is narrow.
             let most = if f.down { 1 } else { 3 };
-            for (n, q) in st.stocks.iter().take(most).enumerate() {
+            for (n, q) in movers(&st.stocks, most).into_iter().enumerate() {
                 let tone = if q.change > 0.0 {
                     rgb(0x22a559)
                 } else if q.change < 0.0 {

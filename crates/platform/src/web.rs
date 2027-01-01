@@ -31,6 +31,10 @@ pub fn get(url: &str) -> Result<String> {
 pub fn get_up_to(url: &str, limit: usize) -> Result<String> {
     fetch(url, limit, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
+/// The server has answered that it was asked too often.
+pub fn busy(e: &Error) -> bool {
+    e.code() == status(429)
+}
 /// The server has answered that there is no such thing.
 pub fn missing(e: &Error) -> bool {
     e.code() == status(404)

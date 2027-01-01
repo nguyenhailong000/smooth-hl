@@ -574,7 +574,16 @@ pub fn stocks(link: &Link, symbols: &[String]) {
             let header = format!("Authorization: Bearer {token}");
             let ask = |s: &String| {
                 let url = format!("{SSI}/data/securitiesSummary?symbol={s}&from={}&to={}&pageNumber=1&pageSize=20", iso(today.add(-14)), iso(today));
-                stocks::summary(&os::web::secret(&url, &header, None).ok()?, s)
+                // The service limits how fast it is asked: a pause between symbols, and one more try when it says so.
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                let answer = os::web::secret(&url, &header, None).or_else(|e| {
+                    if !os::web::busy(&e) {
+                        return Err(e);
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    os::web::secret(&url, &header, None)
+                });
+                stocks::summary(&answer.ok()?, s)
             };
             let all: Vec<Quote> = symbols.iter().filter_map(ask).collect();
             if all.is_empty() {

@@ -1864,7 +1864,13 @@ impl App {
             Msg::Stocks(turn, _) if !jobs::STOCKS.counts(turn) => {}
             Msg::Stocks(_, found) => {
                 match found {
-                    Ok(v) => (self.st.stocks, self.st.stocks_error) = (v, ""),
+                    Ok(v) => {
+                        let symbols = &self.st.cfg.feeds.stocks;
+                        let fresh = v.len();
+                        self.st.stocks = smooth_core::stocks::merge(symbols, &self.st.stocks, v);
+                        let short = fresh < symbols.len().min(smooth_core::stocks::MOST);
+                        self.st.stocks_error = if short { "Some symbols brought no price" } else { "" };
+                    }
                     // The last prices stay, each with its day.
                     Err(e) => self.st.stocks_error = e,
                 }
