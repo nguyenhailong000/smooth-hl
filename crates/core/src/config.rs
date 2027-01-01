@@ -420,6 +420,8 @@ pub struct General {
     pub clips_key: bool,
     /// Win+S opens our search, not that of Windows.
     pub search_key: bool,
+    /// Alt+Space opens that search too. Windows uses it for the menu of a window.
+    pub alt_space: bool,
     pub clock: Clock,
     pub week: Week,
     /// What months, days and years are counted by.
@@ -1107,6 +1109,7 @@ impl Default for General {
             media_keys: true,
             clips_key: true,
             search_key: true,
+            alt_space: true,
             clock: Clock::Auto,
             week: Week::Auto,
             calendar: Calendar::Gregorian,

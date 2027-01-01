@@ -57,6 +57,8 @@ pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
 pub static SEARCH: AtomicBool = AtomicBool::new(false);
 pub static NOTES: AtomicBool = AtomicBool::new(false);
+/// Alt+Space opens our search instead of the menu of the window.
+pub static ALT_SPACE: AtomicBool = AtomicBool::new(false);
 /// Whether anybody wants to know of `Key::Language`: 1 for another language, 2 also for another way to write the same one.
 pub static LANGUAGE: AtomicU8 = AtomicU8::new(0);
 /// Whether anybody wants to know of `Key::Lock`.
@@ -146,6 +148,7 @@ struct On {
     clips: bool,
     search: bool,
     notes: bool,
+    alt_space: bool,
     switching: bool,
     /// This is the key above Tab, and Alt with it is ours. What it types depends on the keyboard.
     above_tab: bool,
@@ -326,6 +329,13 @@ impl Machine {
         // Ctrl+Esc is the standard Windows fallback for Start; Ctrl+Shift+Esc stays Task Manager.
         if (on.win || on.win_only) && !on.their_start && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
+        }
+        // With Ctrl or Shift it is the shortcut of some program, and AltGr is Ctrl and Alt.
+        let bare_alt = self.alt && !self.win && !self.shift && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
+        if v == VK_SPACE && on.alt_space && bare_alt && !on.switching && !on.locked {
+            // So that letting go of Alt does not open the menu of the program in front.
+            self.alt_kept = true;
+            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Search) };
         }
         if on.switching && self.alt {
             self.alt_kept = true;
@@ -517,6 +527,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     clips: CLIPS.load(Relaxed),
                     search: SEARCH.load(Relaxed),
                     notes: NOTES.load(Relaxed),
+                    alt_space: ALT_SPACE.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
                     // By its place on the keyboard.
                     above_tab: k.scanCode == 0x29 && !k.flags.contains(LLKHF_EXTENDED) && SAME_APP.load(Relaxed),
@@ -625,14 +636,42 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On =
-        On { win_only: false, win: true, their_start: false, alt_tab: true, volume: true, clips: true, search: true, notes: true, switching: false, above_tab: false, deaf: false, locked: false };
+    const ALL: On = On {
+        win_only: false,
+        win: true,
+        their_start: false,
+        alt_tab: true,
+        volume: true,
+        clips: true,
+        search: true,
+        notes: true,
+        alt_space: true,
+        switching: false,
+        above_tab: false,
+        deaf: false,
+        locked: false,
+    };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
     const LWIN: u16 = VK_LWIN.0;
     const ALT: u16 = VK_LMENU.0;
     const TAB: u16 = VK_TAB.0;
+
+    #[test]
+    fn alt_space_is_one_search_and_other_combinations_are_not_ours() {
+        const SPACE: u16 = VK_SPACE.0;
+        let v = run(&mut Machine::default(), &ALL, &[(ALT, true), (SPACE, true), (SPACE, true), (SPACE, false), (ALT, false)]);
+        assert_eq!((v[1].swallow, v[1].key), (true, Some(Key::Search)));
+        assert_eq!((v[2].swallow, v[2].key), (true, None), "holding it opens once");
+        assert!(v[3].swallow && v[4].mask, "the window in front gets no menu");
+        for with in [VK_LCONTROL.0, VK_LSHIFT.0] {
+            let v = run(&mut Machine::default(), &ALL, &[(with, true), (ALT, true), (SPACE, true)]);
+            assert_eq!((v[2].swallow, v[2].key), (false, None), "{with:#x}");
+        }
+        let v = run(&mut Machine::default(), &On { alt_space: false, ..ALL }, &[(ALT, true), (SPACE, true)]);
+        assert!(!v[1].swallow);
+    }
 
     #[test]
     fn volume_keys_with_another_one_are_left_to_whoever_wants_them() {
